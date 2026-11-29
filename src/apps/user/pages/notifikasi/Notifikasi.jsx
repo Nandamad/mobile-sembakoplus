@@ -120,13 +120,13 @@ export default function Notifikasi() {
                 >
                   <div className="notifications__meta">
                     <span className="notifications__category notifications__category--transaksi">
-                      {item.type || "Info"}
+                      {item.data?.category || (item.type ? item.type.split("\\").pop().replace("Notification", "") : "Info")}
                     </span>
                     <span>{formatTime(item.created_at)}</span>
                     {isUnread && <i aria-label="Belum dibaca" />}
                   </div>
-                  <h2>{item.title}</h2>
-                  <p>{item.message}</p>
+                  <h2>{item.data?.title || item.title || "Notifikasi"}</h2>
+                  <p>{item.data?.message || item.message || ""}</p>
                 </article>
               );
             })}
