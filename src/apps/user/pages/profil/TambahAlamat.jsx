@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Check, ChevronLeft, MapPin, Trash2 } from "lucide-react";
+import { Check, ChevronLeft, Trash2 } from "lucide-react";
+import AddressMapPicker from "../../../../shared/components/AddressMapPicker";
 import { deleteAddress, saveAddress, updateAddress } from "./addressData";
 import "./TambahAlamat.css";
 
@@ -117,17 +118,16 @@ export default function TambahAlamat() {
         </header>
 
         <form className="add-address__form" onSubmit={handleEditSubmit}>
-          <section className="add-address__map">
-            <div className="add-address__map-grid" aria-hidden="true" />
-            <span className="add-address__marker"><MapPin size={20} fill="currentColor" /></span>
-            <div className="add-address__map-info">
-              <div>
-                <strong>Lokasi Alamat</strong>
-                <small>Perbarui detail alamat pengiriman Anda</small>
-                <button type="button" onClick={captureLocation}>Perbarui Lokasi GPS ›</button>
-              </div>
-            </div>
-          </section>
+          <AddressMapPicker
+            latitude={latitude}
+            longitude={longitude}
+            onChange={(lat, lng) => {
+              setLatitude(lat);
+              setLongitude(lng);
+              setError("");
+            }}
+            onUseGps={captureLocation}
+          />
 
           <section className="add-address__card">
             <label className="add-address__label" htmlFor="edit-address-label">Label Alamat</label>
@@ -222,17 +222,19 @@ export default function TambahAlamat() {
       </header>
 
       <form className="add-address__form" onSubmit={handleSubmit}>
-        <section className="add-address__map">
-          <div className="add-address__map-grid" aria-hidden="true" />
-          <span className="add-address__marker"><MapPin size={20} fill="currentColor" /></span>
-          <div className="add-address__map-info">
-            <div>
-              <strong>Pemetaan Lokasi Akurat</strong>
-              <small>Sesuai titik GPS rumah Anda</small>
-            </div>
-            <button type="button" onClick={captureLocation}>Ambil Lokasi GPS ›</button>
-          </div>
-        </section>
+        <AddressMapPicker
+          latitude={latitude}
+          longitude={longitude}
+          onChange={(lat, lng, picked) => {
+            setLatitude(lat);
+            setLongitude(lng);
+            if (!city && picked?.city) {
+              setCity(picked.postcode ? `${picked.city} (${picked.postcode})` : picked.city);
+            }
+            setError("");
+          }}
+          onUseGps={captureLocation}
+        />
 
         <section className="add-address__card">
           <fieldset className="add-address__types">
@@ -271,17 +273,20 @@ export default function TambahAlamat() {
           />
 
           <label className="add-address__label" htmlFor="address-city">Kota / Kecamatan / Kode Pos</label>
-          <select
+          <input
             id="address-city"
+            list="address-city-presets"
             className="add-address__input"
+            placeholder="Pilih atau ketik kota / kecamatan / kode pos"
             value={city}
             onChange={(event) => setCity(event.target.value)}
-          >
-            <option value="">Pilih kota / kecamatan / kode pos</option>
-            <option>Cilacap Selatan, Sidakaya (53211)</option>
-            <option>Cilacap Tengah, Sidanegara (53223)</option>
-            <option>Cilacap Utara, Gumilir (53231)</option>
-          </select>
+            required
+          />
+          <datalist id="address-city-presets">
+            <option value="Cilacap Selatan, Sidakaya (53211)" />
+            <option value="Cilacap Tengah, Sidanegara (53223)" />
+            <option value="Cilacap Utara, Gumilir (53231)" />
+          </datalist>
 
           <label className="add-address__label" htmlFor="address-street">Nama Jalan, No. Rumah, RT/RW</label>
           <textarea

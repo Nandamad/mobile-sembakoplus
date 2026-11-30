@@ -29,7 +29,9 @@ export default function LupaPassword() {
       setEmail("");
     } catch (err) {
       setError(
-        err.response?.data?.message || "Gagal mengirim tautan reset. Periksa konfigurasi email atau coba lagi."
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          "Gagal mengirim tautan reset. Periksa konfigurasi email atau coba lagi."
       );
     } finally {
       setLoading(false);

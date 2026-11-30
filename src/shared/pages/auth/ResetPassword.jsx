@@ -36,7 +36,11 @@ export default function ResetPassword() {
       setPassword("");
       setConfirmation("");
     } catch (err) {
-      setError(err.response?.data?.message || "Tautan reset tidak valid atau sudah kedaluwarsa.");
+      setError(
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          "Tautan reset tidak valid atau sudah kedaluwarsa."
+      );
     } finally {
       setLoading(false);
     }

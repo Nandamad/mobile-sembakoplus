@@ -5,7 +5,34 @@ Frontend pelanggan & kurir React/Vite: `D:\projek magang\mobile-sembakoplus`.
 Backend Laravel API: `C:\laragon\www\sembakoplus`.
 Kontrak utama: API `/api/v1`, Bearer token (`sembakoplus.auth.token`).
 
-Status diperbarui berdasarkan kode dan verifikasi lokal terbaru. `npm run lint` dan `vite build` lulus. PHPUnit saat ini terblokir karena driver SQLite PHP CLI tidak tersedia (`1 passed, 110 errors`), bukan 111 passed. Browser E2E, email SMTP, dan gateway QRIS nyata belum diverifikasi.
+Status diperbarui pada **29 November 2026** berdasarkan kode dan verifikasi lokal terbaru.
+
+## Update Pengerjaan — 29 November 2026
+
+### Fitur yang Diselesaikan
+
+1. **Google Sign-In / Register via Google Identity Services (`src/shared/components/GoogleSignInButton.jsx`, `Login.jsx`, `Register.jsx`)**:
+   - Memuat skrip resmi Google Identity Services saat `VITE_GOOGLE_CLIENT_ID` dikonfigurasi dan mengirim `id_token` ke `POST /api/v1/auth/google`.
+   - Tombol Google disembunyikan otomatis bila `VITE_GOOGLE_CLIENT_ID` belum diatur agar tidak menampilkan tombol non-fungsional.
+2. **Peta Interaktif Alamat Leaflet + OpenStreetMap + Pencarian Nominatim (`src/shared/components/AddressMapPicker.jsx`, `TambahAlamat.jsx`)**:
+   - Menambahkan dependency `leaflet` dan komponen peta OpenStreetMap dengan pin yang dapat digeser/diklik untuk menentukan `latitude` dan `longitude` secara presisi pada mode tambah maupun ubah alamat, kolom pencarian alamat via `GET /api/v1/geo/search` (Nominatim OSM), input kota/kecamatan dengan `<datalist>` preset + teks bebas, serta tombol *Gunakan Lokasi Saya* (GPS browser).
+3. **Penyelarasan Pesan Error Reset Password (`LupaPassword.jsx`, `ResetPassword.jsx`)**:
+   - Membaca `err.response?.data?.error?.message` terlebih dahulu sebelum fallback `err.response?.data?.message`.
+4. **Payload Notifikasi Laravel (`src/apps/user/pages/notifikasi/Notifikasi.jsx`)**:
+   - Membaca `item.data?.title`, `item.data?.message`, dan `item.data?.category` sesuai struktur payload notifikasi database Laravel.
+
+### Verifikasi Terbaru (29 November 2026)
+
+- `npm run lint` (`eslint .`): **PASS** (0 errors, 0 warnings).
+- `npm run build` (`vite build`): **PASS** (`2297 modules transformed`, `665ms`).
+- Backend PHPUnit (`sembakoplus`): **123 passed, 801 assertions, 0 failures** (`11909 ms`), mencakup `PasswordResetTest` dan `ExtendedOperationsTest`.
+- Live Browser E2E (`http://localhost:5173`): `/masuk`, `/beranda`, `/profil/alamat/tambah` (`.leaflet-container` + tile OSM + search bar), dan `/notifikasi` lolos tanpa console error.
+
+### Fitur Masih Belum / Sebagian
+
+- **Uji live sandbox Midtrans QRIS (P0.3), SMTP email reset nyata (P0.2), OSRM self-hosted (P0.4), Google OAuth live (`VITE_GOOGLE_CLIENT_ID`), & Push FCM (P1.6)**: menunggu kredensial serta infrastruktur staging/produksi (HTTPS).
+
+---
 
 ## Ringkasan
 
