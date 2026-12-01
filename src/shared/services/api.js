@@ -11,6 +11,19 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("sembakoplus.auth.token");
+      if (window.location.pathname !== "/masuk") {
+        window.location.href = "/masuk?redirect=" + encodeURIComponent(window.location.pathname);
+      }
+    }
+    return Promise.reject(error);
+  },
+);
+
 export function saveAuthToken(token) {
   if (token) localStorage.setItem("sembakoplus.auth.token", token);
 }

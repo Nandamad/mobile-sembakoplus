@@ -4,8 +4,25 @@ export const CART_UPDATED_EVENT = "sembakoplus:cart-updated";
 let cartItems = [];
 let cartLoaded = false;
 
+function extractCartItems(payload) {
+  // Laravel can wrap JsonResource responses in one or more `data` envelopes,
+  // and nested resource collections may wrap `items` in their own `data` key.
+  let cart = payload;
+  for (let depth = 0; depth < 4 && cart && !cart.items; depth += 1) {
+    cart = cart.data;
+  }
+  let items = cart?.items;
+  for (let depth = 0; depth < 4 && items && !Array.isArray(items); depth += 1) {
+    items = items.data;
+  }
+  if (!Array.isArray(items)) {
+    throw new Error("Format data keranjang dari server tidak dikenali. Muat ulang halaman atau login kembali.");
+  }
+  return items;
+}
+
 function mapItem(item) {
-  const product = item.product ?? {};
+  const product = item.product?.data ?? item.product ?? {};
   return {
     id: item.id,
     productVariantId: item.product_variant_id,
@@ -24,7 +41,7 @@ function mapItem(item) {
 }
 
 function setItems(items) {
-  cartItems = items.map(mapItem);
+  cartItems = extractCartItems(items).map(mapItem);
   cartLoaded = true;
   window.dispatchEvent(new Event(CART_UPDATED_EVENT));
   return cartItems;
@@ -32,7 +49,7 @@ function setItems(items) {
 
 export async function loadCart() {
   const response = await api.get("/cart");
-  return setItems(response.data?.data?.items ?? []);
+  return setItems(response.data);
 }
 
 export function getCartItems() {
@@ -100,14 +117,42 @@ export async function addCartItem(product, variant = product, quantity = 1) {
 }
 
 export async function changeCartQuantity(id, amount) {
-  const current = cartItems.find((item) => item.id === id);
-  const quantity = (current?.quantity ?? 0) + amount;
-  if (quantity <= 0) {
-    await api.delete(`/cart/items/${id}`);
-  } else {
-    await api.patch(`/cart/items/${id}`, { quantity });
+  const current = cartItems.find((item) => String(item.id) === String(id));
+  if (!current) throw new Error("Item keranjang tidak ditemukan. Muat ulang halaman lalu coba lagi.");
+
+  const previousItems = cartItems.map((item) => ({ ...item }));
+  const quantity = current.quantity + Number(amount);
+  cartItems = quantity <= 0
+    ? cartItems.filter((item) => String(item.id) !== String(id))
+    : cartItems.map((item) => String(item.id) === String(id) ? { ...item, quantity } : item);
+  window.dispatchEvent(new Event(CART_UPDATED_EVENT));
+
+  try {
+    if (quantity <= 0) {
+      await api.delete(`/cart/items/${id}`);
+      return loadCart();
+    }
+
+    const response = await api.patch(`/cart/items/${id}`, { quantity });
+    const serverItem = response.data?.data?.data ?? response.data?.data;
+    if (serverItem?.id != null) {
+      const confirmed = mapItem(serverItem);
+      cartItems = cartItems.map((item) => String(item.id) === String(id) ? confirmed : item);
+      window.dispatchEvent(new Event(CART_UPDATED_EVENT));
+    }
+
+    // Reconcile with server, but do not report a false mutation failure if
+    // PATCH succeeded and a follow-up GET is temporarily unavailable.
+    try {
+      return await loadCart();
+    } catch {
+      return cartItems;
+    }
+  } catch (error) {
+    cartItems = previousItems;
+    window.dispatchEvent(new Event(CART_UPDATED_EVENT));
+    throw error;
   }
-  return loadCart();
 }
 
 export async function setCartItemQuantity(id, quantity) {

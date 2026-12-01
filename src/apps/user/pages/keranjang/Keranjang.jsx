@@ -49,7 +49,12 @@ export default function Keranjang() {
       await changeCartQuantity(id, amount);
       setItems(getCartItems());
     } catch (requestError) {
-      setError(requestError.response?.data?.error?.message || "Jumlah produk gagal diubah.");
+      setError(
+        requestError.response?.data?.error?.message
+          || requestError.response?.data?.message
+          || requestError.message
+          || "Jumlah produk gagal diubah.",
+      );
     }
   }
 

@@ -1,5 +1,125 @@
 # IMPLEMENTATION PROGRESS — SEMBAKOPLUS CUSTOMER FRONTEND & DRIVER PWA
 
+## Catatan Pengerjaan — 1 Desember 2026
+
+### Checkout, Voucher, Koin
+- Checkout memperlihatkan daftar produk dan total dari preview backend. Bila voucher ditolak, UI mempertahankan/ meminta ulang preview tanpa voucher agar subtotal, ongkir, dan total normal tetap terlihat; error voucher tetap ditampilkan.
+- Penyebab penolakan `BELANJA35K` terverifikasi: `start_at=2026-12-01T09:54:00Z`, sementara waktu verifikasi sebelumnya `04:22:26 UTC`. Tidak mengubah jadwal promo.
+- Preview backend tanpa voucher teruji: subtotal `87500`, diskon produk `7875`, ongkir `8000`, total `87625`.
+- Voucher sudah bisa dilihat di `/profil/voucher` (voucher akun, publik, dan riwayat), dan dapat dipakai di checkout.
+- Pemakaian koin untuk potongan checkout sudah tersedia di checkout. Halaman profil hanya menampilkan saldo.
+- Belum ada halaman customer untuk katalog reward/penukaran koin, rincian saldo, atau riwayat transaksi koin. Endpoint backend rewards/wallet ada; integrasi frontend belum dibuat.
+
+### Alamat
+- Bug tombol Kembali pada halaman tambah alamat ditemukan: `navigate(-1)` bisa kembali ke rute tambah alamat sendiri bila history browser tidak memiliki halaman asal yang sesuai.
+- `src/apps/user/pages/profil/TambahAlamat.jsx`: tombol kembali untuk mode tambah sekarang menavigasi eksplisit ke `/profil/alamat` dengan `replace: true`.
+- Verifikasi browser: dari `/profil/alamat/ubah`, klik kembali menuju `/profil/alamat`.
+- Verifikasi frontend setelah perubahan: `npm run lint`, `npm run build`, `git diff --check` **PASS**.
+
+### Kurir & Google Maps — Audit, Belum Dibangun
+- Backend order menyimpan snapshot alamat dan koordinat pelanggan; `CourierDeliveryResource` mengembalikan `latitude`, `longitude`, dan `maps_url` memakai Google Maps Search.
+- Endpoint tugas/accept kurir tersedia. Backend belum melakukan redirect otomatis ke Maps; redirect perlu dilakukan oleh frontend kurir setelah API accept berhasil.
+- URL resource saat ini `maps/search`, belum URL rute `maps/dir`; frontend kurir belum dibuat dan belum ada E2E alur tombol terima → Google Maps.
+- Data alamat baru mewajibkan koordinat melalui API, namun validitas koordinat order lama pada resource kurir belum diaudit penuh.
+
+### Simulasi Order COD
+- User menyetujui simulasi COD nyata, tetapi simulasi belum dijalankan: browser Chrome awalnya terkunci dan baru kemudian berhasil dibuka, namun tidak tersedia kredensial login customer tersimpan. Vault menawarkan penyimpanan login tetapi pengguna menolak.
+- Tidak ada order, stok, jadwal, pembayaran COD, atau settlement yang dibuat/diubah dalam upaya ini.
+- Langkah lanjut: login customer melalui browser tanpa mengirim password ke chat; lalu verifikasi order COD pada data uji dan kelengkapan akun kurir/admin sebelum membuat transaksi nyata.
+
+---
+
+### Progress Checks
+- Address back browser check **PASS**.
+- Customer lint/build/diff-check **PASS**.
+- Tidak ada simulasi order COD atau alur kurir E2E yang diklaim selesai.
+
+---
+
+
+## Update Pengerjaan — 1 Desember 2026: Voucher Gagal Menghapus Preview
+
+- Screenshot menunjukkan produk checkout sudah tampil, tetapi setelah voucher diterapkan semua rincian berubah menjadi `—`.
+- Root cause: request `/checkout/preview` dengan voucher gagal (`VOUCHER_INVALID` karena jadwal voucher belum mulai), lalu frontend mengosongkan `preview` dengan `setPreview(null)`. Akibatnya subtotal, ongkir, dan total valid ikut hilang.
+- `Checkout.jsx` diperbaiki agar preview terakhir tetap ditampilkan saat voucher invalid. Frontend juga meminta ulang preview tanpa voucher sehingga total normal tetap muncul, sementara pesan error voucher tetap terlihat.
+- Voucher `BELANJA35K` diverifikasi: status `active`, tetapi `start_at=2026-12-01T09:54:00Z`; backend menolak sebelum waktu mulai sesuai aturan.
+- Preview tanpa voucher diverifikasi: subtotal `87500`, diskon produk `7875`, ongkir `8000`, total `87625`.
+- Verifikasi: customer lint/build/diff-check **PASS**; backend PHP lint dan optimize clear **PASS**.
+
+---
+
+## Update Pengerjaan — 30 November 2026: Diagnosis Voucher & Preview Nol
+
+
+## Update Pengerjaan — 1 Desember 2026: Diagnosis Voucher & Preview Nol
+
+- Screenshot menunjukkan voucher `BELANJA35K` ditolak dan semua rincian bernilai nol. Live authenticated API `/checkout/preview` tanpa voucher menghasilkan subtotal `87500`, diskon produk `7875`, ongkir `8000`, total `87625`; jadi engine kalkulasi berjalan ketika cart, alamat, dan jadwal valid.
+- Root cause voucher: row database `BELANJA35K` berstatus `active`, tetapi jadwal `start_at=2026-12-01T09:54:00Z`, sedangkan saat verifikasi `now=2026-12-01T04:22:26Z`. Voucher memang belum mulai berlaku saat screenshot/uji; API benar menolak `VOUCHER_INVALID`. Tidak mengubah jadwal promo bisnis tanpa persetujuan.
+- Customer cart API untuk user lokal terverifikasi berisi 2 produk, quantity 3, dengan harga berlaku. Kombinasi cart dan preview HTTP berhasil melalui token customer.
+- Checkout UI mengubah field preview yang belum tersedia dari angka Rp 0 menjadi `—`, agar kegagalan preview tidak tampak seperti tagihan nol valid.
+- `VoucherController::index` sekarang hanya menyertakan customer voucher yang status dan periodenya sedang berlaku; voucher terjadwal masa depan tidak ditawarkan sebagai dapat dipakai.
+- Verifikasi frontend lint/build/diff-check, backend PHP lint dan optimize clear **PASS**.
+
+---
+
+
+## Update Pengerjaan — 30 November 2026: Keranjang Orphan & Checkout Kosong
+
+- Screenshot terakhir menunjukkan halaman keranjang gagal memuat. Request terautentikasi nyata membuktikan `GET /api/v1/cart` sebelumnya HTTP 500: `CartItemResource` mencoba membaca `name` dari product `null` pada row lama yang variant-nya orphan.
+- Data cart customer lokal (user ID 2) berisi 3 baris; salah satu menunjuk ke `product_variant_id=2` yang tidak lagi memiliki relasi product. API cart kini membuang hanya row orphan dalam cart milik user yang meminta endpoint; baris valid tidak disentuh.
+- `app/Http/Controllers/Api/V1/CartController.php`: filter dan hapus orphan cart rows sebelum membangun CartResource agar satu baris rusak tidak menggagalkan seluruh respons.
+- Live API setelah patch mengembalikan HTTP 200, menampilkan 2 produk valid (Gula Pasir, Minyak Goreng), total quantity 4, subtotal `96250`; orphan row dibersihkan.
+- Live API PATCH cart item diuji `quantity 2 -> 3 -> 2`; response mengembalikan nilai benar dan data dikembalikan ke quantity awal.
+- `php -l`, `php artisan optimize:clear`, customer `npm run lint`, `npm run build`, `git diff --check`: **PASS**.
+
+---
+
+## Update Pengerjaan — 30 November 2026: Checkout Masih Kosong
+
+- Bukti screenshot menunjukkan `Daftar Pesanan (0 Barang)` dan pesan `Keranjang gagal dimuat.`; ini bukan sekadar masalah tampilan item.
+- Root cause tambahan: endpoint cart membutuhkan Bearer token (`GET /api/v1/cart` tanpa token merespons `401 UNAUTHENTICATED`). Frontend sebelumnya membiarkan checkout tetap tampil kosong saat request cart gagal.
+- `src/shared/services/api.js`: response `401` sekarang menghapus token invalid dan mengarahkan user ke `/masuk?redirect=/checkout` agar checkout tidak berjalan dengan sesi autentikasi mati.
+- `src/apps/user/pages/keranjang/Checkout.jsx`: error cart dipisahkan dari error data pendukung; tombol buat pesanan dinonaktifkan jika cart gagal, item kosong, alamat/jadwal belum ada, atau preview gagal. User melihat error API nyata.
+- Verifikasi setelah patch: `npm run lint`, `npm run build`, `git diff --check` **PASS**.
+- Belum bisa menguji cart dengan sesi login user pada browser karena profil browser terkunci. Screenshot menunjukkan user perlu login ulang atau token customer sudah invalid/hilang.
+
+---
+
+
+## Update Pengerjaan — 30 November 2026: Cart & Checkout Data
+
+- Lanjutan perbaikan quantity setelah UI menampilkan `Jumlah produk gagal diubah`: `changeCartQuantity()` sekarang menerapkan perubahan optimistic, mengirim `PATCH`, memakai response canonical `CartItemResource`, lalu merekonsiliasi `GET /cart`. Jika PATCH sukses tetapi GET rekonsiliasi gagal, perubahan sukses tidak dibatalkan keliru.
+- Error cart kini menampilkan pesan backend/API (`error.message`, `message`, atau exception), bukan hanya teks generik.
+- Backend `CartController` dan route PATCH terdaftar; PHP syntax valid. PHPUnit cart masih terhalang SQLite PDO driver yang tidak tersedia.
+- Setelah patch: `npm run lint`, `npm run build`, `git diff --check`, dan `php artisan optimize:clear` **PASS**.
+- Tetap perlu uji klik dengan akun customer aktif untuk memastikan backend MySQL menerima PATCH pada item yang sedang dipakai.
+
+---
+
+## Update Pengerjaan — 30 November 2026: Cart & Checkout Data
+
+- Akar masalah checkout ditemukan pada parsing response Laravel Resource Collection. `GET /cart` mengembalikan item pada `data.items.data`, sedangkan frontend sebelumnya membaca `data.items` langsung sehingga array kosong.
+- `src/apps/user/pages/keranjang/cartData.js` sekarang menerima format `data.items.data` dan `data.items`, termasuk relasi product yang dibungkus `product.data`.
+- Checkout memakai `loadCart()` yang sama, sehingga barang dari keranjang sekarang dipetakan ke daftar checkout berdasarkan response API terbaru.
+- Tombol tambah/kurangi jumlah diperbaiki dengan pencocokan ID string/angka yang aman, optimistic update, request `PATCH /cart/items/{id}`, request `DELETE` saat jumlah menjadi nol, reload response server, dan rollback jika API gagal.
+- Endpoint backend tersedia dan syntax valid: `GET/POST/PATCH/DELETE /api/v1/cart*`.
+- Verifikasi customer setelah patch: `npm run lint` **PASS**, `npm run build` **PASS** (`2297 modules transformed`), `git diff --check` **PASS**.
+- Uji klik browser dengan sesi login pelanggan belum dilakukan karena profil browser lokal sedang terkunci. Status runtime tombol tetap **belum terverifikasi E2E**.
+
+---
+
+## Update Pengerjaan — 30 November 2026: Checkout & Voucher
+
+- `src/apps/user/pages/keranjang/Checkout.jsx` diperbaiki agar `loadCart()` berjalan terpisah dari alamat, jadwal, voucher, dan wallet memakai `Promise.allSettled()`.
+- Sebelum perbaikan, satu request pendukung yang gagal dapat membuat seluruh `Promise.all()` gagal sehingga state `items` tidak pernah diisi. Akibatnya halaman checkout menampilkan keranjang kosong walau data cart tersedia.
+- Sekarang data barang checkout tetap dimuat dan ditampilkan bila request voucher/wallet/alamat/jadwal gagal; pesan kegagalan data pendukung ditampilkan terpisah.
+- Preview total tetap memakai `POST /checkout/preview`; total, diskon produk, diskon voucher, koin, ongkir, dan total akhir tetap berasal dari backend.
+- Sistem voucher backend terhubung: `GET /vouchers` menampilkan voucher milik customer; kode voucher atau voucher terpilih dikirim ke `/checkout/preview` dan `/checkout`; `PricingService` memvalidasi status, periode, entitlement, minimum pembelian, kuota global, batas per customer, scope produk/kategori, tipe diskon, dan kombinasi koin.
+- Uji voucher live browser belum dilakukan karena sesi browser lokal terkunci; PHPUnit checkout/voucher juga terblokir pada mesin ini karena SQLite PDO driver tidak tersedia (`could not find driver`).
+- Verifikasi frontend setelah patch: `npm run lint` **PASS**, `npm run build` **PASS** (`2297 modules transformed`), `git diff --check` **PASS**.
+
+---
+
 ## Tujuan dan batas
 Frontend pelanggan & kurir React/Vite: `D:\projek magang\mobile-sembakoplus`.
 Backend Laravel API: `C:\laragon\www\sembakoplus`.

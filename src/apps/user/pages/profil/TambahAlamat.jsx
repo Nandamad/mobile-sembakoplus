@@ -215,7 +215,11 @@ export default function TambahAlamat() {
   return (
     <main className="add-address">
       <header className="add-address__header">
-        <button type="button" aria-label="Kembali" onClick={() => navigate(-1)}>
+        <button
+          type="button"
+          aria-label="Kembali"
+          onClick={() => navigate("/profil/alamat", { replace: true })}
+        >
           <ChevronLeft size={19} />
         </button>
         <h1>Tambah Alamat Baru</h1>

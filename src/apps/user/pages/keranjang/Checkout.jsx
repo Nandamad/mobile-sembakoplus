@@ -8,6 +8,7 @@ import { loadCart } from "./cartData";
 import "./Checkout.css";
 
 const rupiah = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
+const checkoutAmount = (preview, field) => preview ? rupiah(preview[field]) : "—";
 
 function createIdempotencyKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -41,6 +42,7 @@ export default function Checkout() {
   const [coinsToRedeem, setCoinsToRedeem] = useState(0);
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState("");
+  const [cartError, setCartError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -55,31 +57,58 @@ export default function Checkout() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      loadCart(),
-      getAddresses(),
-      api.get("/delivery-schedules/available"),
-      api.get("/vouchers").catch(() => ({ data: { data: { my_vouchers: [] } } })),
-      api.get("/wallet").catch(() => ({ data: { data: null } })),
-    ])
-      .then(([cartItems, userAddresses, scheduleResponse, voucherResponse, walletResponse]) => {
-        if (!active) return;
-        const nextAddresses = userAddresses.map(displayAddress);
-        const nextSchedules = scheduleResponse.data?.data ?? [];
-        const availableVouchers = (voucherResponse.data?.data?.my_vouchers ?? [])
-          .filter((item) => item.status === "available" && item.voucher);
-        setItems(cartItems);
-        setAddresses(nextAddresses);
-        setAddress(nextAddresses.find((item) => item.primary) ?? nextAddresses[0] ?? null);
-        setSchedules(nextSchedules);
-        setSchedule(nextSchedules[0] ?? null);
-        setMyVouchers(availableVouchers);
-        setWallet(walletResponse.data?.data ?? null);
+
+    // Cart is checkout's primary data. Load it separately so a missing
+    // address, schedule, voucher, or wallet never hides cart products.
+    loadCart()
+      .then((cartItems) => {
+        if (active) setItems(cartItems);
       })
       .catch((error) => {
-        if (active) setMessage(error.response?.data?.error?.message || "Data checkout gagal dimuat.");
+        if (active) {
+          const errorMessage = error.response?.data?.error?.message || error.response?.data?.message || error.message || "Keranjang gagal dimuat.";
+          setCartError(errorMessage);
+          setMessage(errorMessage);
+        }
       })
-      .finally(() => active && setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    Promise.allSettled([
+      getAddresses(),
+      api.get("/delivery-schedules/available"),
+      api.get("/vouchers"),
+      api.get("/wallet"),
+    ]).then(([addressResult, scheduleResult, voucherResult, walletResult]) => {
+      if (!active) return;
+
+      if (addressResult.status === "fulfilled") {
+        const nextAddresses = addressResult.value.map(displayAddress);
+        setAddresses(nextAddresses);
+        setAddress(nextAddresses.find((item) => item.primary) ?? nextAddresses[0] ?? null);
+      }
+      if (scheduleResult.status === "fulfilled") {
+        const nextSchedules = scheduleResult.value.data?.data ?? [];
+        setSchedules(nextSchedules);
+        setSchedule(nextSchedules[0] ?? null);
+      }
+      if (voucherResult.status === "fulfilled") {
+        const availableVouchers = (voucherResult.value.data?.data?.my_vouchers ?? [])
+          .filter((item) => item.status === "available" && item.voucher);
+        setMyVouchers(availableVouchers);
+      }
+      if (walletResult.status === "fulfilled") {
+        setWallet(walletResult.value.data?.data ?? null);
+      }
+
+      const failed = [addressResult, scheduleResult, voucherResult, walletResult]
+        .filter((result) => result.status === "rejected");
+      if (failed.length) {
+        setMessage("Sebagian data checkout gagal dimuat. Produk keranjang tetap ditampilkan.");
+      }
+    });
+
     return () => { active = false; };
   }, []);
 
@@ -101,10 +130,24 @@ export default function Checkout() {
       })
       .catch((error) => {
         if (active) {
-          setPreview(null);
-          setPreviewError(error.response?.data?.error?.message || "Perhitungan checkout gagal.");
+          // Keep last valid totals visible when voucher validation fails.
+          // Invalid voucher must not turn a valid checkout into Rp 0/—.
+          setPreviewError(
+            error.response?.data?.error?.message
+              || error.response?.data?.message
+              || "Perhitungan voucher gagal.",
+          );
+          if (appliedVoucher.code || appliedVoucher.id) {
+            api.post("/checkout/preview", {
+              address_id: address.id,
+              delivery_schedule_id: schedule.id,
+              coins_to_redeem: useCoins ? Number(coinsToRedeem || 0) : 0,
+            }).then(({ data }) => {
+              if (active) setPreview(data.data);
+            }).catch(() => {});
+          }
         }
-      });
+      })
     return () => { active = false; };
   }, [canPreview, address?.id, schedule?.id, appliedVoucher.code, appliedVoucher.id, useCoins, coinsToRedeem]);
 
@@ -223,7 +266,7 @@ export default function Checkout() {
       </section>
 
       <section className="checkout__section checkout__delivery">
-        <header><strong><Clock3 size={12} /> Jadwal Pengiriman</strong><span>{activePreview ? rupiah(activePreview.shipping_cost) : "-"}</span></header>
+        <header><strong><Clock3 size={12} /> Jadwal Pengiriman</strong><span>{checkoutAmount(activePreview, "shipping_cost")}</span></header>
         <div className="checkout__slots">
           {schedules.map((option) => (
             <button type="button" key={option.id} className={schedule?.id === option.id ? "is-selected" : ""} aria-pressed={schedule?.id === option.id} onClick={() => { setSchedule(option); refreshIdempotencyKey(); }}>
@@ -305,19 +348,20 @@ export default function Checkout() {
 
       <section className="checkout__section checkout__bill">
         <h2>Rincian Tagihan</h2>
-        <div><span>Subtotal Belanja</span><strong>{rupiah(activePreview?.subtotal)}</strong></div>
-        <div><span>Diskon Produk</span><strong className="checkout__discount">-{rupiah(activePreview?.product_discount_total)}</strong></div>
-        <div><span>Diskon Voucher</span><strong className="checkout__discount">-{rupiah(activePreview?.voucher_discount_total)}</strong></div>
-        <div><span>Potongan Koin</span><strong className="checkout__discount">-{rupiah(activePreview?.coin_discount_total)}</strong></div>
-        <div><span>Ongkos Kirim</span><strong>{rupiah(activePreview?.shipping_cost)}</strong></div>
-        <div><span>Subsidi Ongkir</span><strong className="checkout__free">-{rupiah(activePreview?.shipping_discount)}</strong></div>
-        <div className="checkout__bill-total"><span>Total Tagihan</span><strong>{rupiah(activePreview?.total)}</strong></div>
+
+        <div><span>Subtotal Belanja</span><strong>{checkoutAmount(activePreview, "subtotal")}</strong></div>
+        <div><span>Diskon Produk</span><strong className="checkout__discount">-{checkoutAmount(activePreview, "product_discount_total")}</strong></div>
+        <div><span>Diskon Voucher</span><strong className="checkout__discount">-{checkoutAmount(activePreview, "voucher_discount_total")}</strong></div>
+        <div><span>Potongan Koin</span><strong className="checkout__discount">-{checkoutAmount(activePreview, "coin_discount_total")}</strong></div>
+        <div><span>Ongkos Kirim</span><strong>{checkoutAmount(activePreview, "shipping_cost")}</strong></div>
+        <div><span>Subsidi Ongkir</span><strong className="checkout__free">-{checkoutAmount(activePreview, "shipping_discount")}</strong></div>
+        <div className="checkout__bill-total"><span>Total Tagihan</span><strong>{checkoutAmount(activePreview, "total") }</strong></div>
       </section>
 
       {(previewError || message) && <p className="checkout__message" role="alert">{previewError || message}</p>}
       <footer className="checkout__footer">
-        <div><span>Total Pembayaran</span><strong>{rupiah(activePreview?.total)}</strong></div>
-        <button type="button" disabled={submitting || loading || Boolean(previewError)} onClick={handleCheckout}>
+        <div><span>Total Pembayaran</span><strong>{checkoutAmount(activePreview, "total") }</strong></div>
+        <button type="button" disabled={submitting || loading || Boolean(cartError) || !items.length || !address || !schedule || Boolean(previewError)} onClick={handleCheckout}>
           {submitting ? "Memproses..." : paymentMethod === "cod" ? "Buat Pesanan (COD)" : "Buat Pesanan (QRIS)"}
           <PackageCheck size={12} />
         </button>
