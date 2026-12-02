@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Clock3, MapPin, PackageCheck } from "lucide-react";
-import api from "../../../../shared/services/api";
+import { CheckCircle2, Clock3, MapPin, PackageCheck, X } from "lucide-react";
+import { driverApi } from "../../../../shared/services/api";
 
 const rupiah = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
 
@@ -51,10 +51,17 @@ export default function Riwayat() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [completionTask, setCompletionTask] = useState(null);
+  const [proofPhoto, setProofPhoto] = useState(null);
+  const [recipientName, setRecipientName] = useState("");
+  const [completionNotes, setCompletionNotes] = useState("");
+  const [amountReceived, setAmountReceived] = useState("");
+  const [completionError, setCompletionError] = useState("");
+  const [completing, setCompleting] = useState(false);
 
   useEffect(() => {
     let active = true;
-    Promise.all([api.get("/courier/tasks"), api.get("/courier/history")])
+    Promise.all([driverApi.get("/courier/tasks"), driverApi.get("/courier/history")])
       .then(([tasksResponse, historyResponse]) => {
         if (!active) return;
         const tasks = tasksResponse.data?.data ?? [];
@@ -71,6 +78,91 @@ export default function Riwayat() {
 
     return () => { active = false; };
   }, []);
+
+  function updateAssignment(updatedAssignment) {
+    if (!updatedAssignment) return;
+    setItems((currentItems) => currentItems.map((item) => (
+      String(item.id) === String(updatedAssignment.id)
+        ? { ...item, ...updatedAssignment }
+        : item
+    )));
+    setCompletionTask((currentTask) => (
+      currentTask && String(currentTask.id) === String(updatedAssignment.id)
+        ? { ...currentTask, ...updatedAssignment }
+        : currentTask
+    ));
+  }
+
+  function openCompletionForm(item) {
+    setCompletionTask(item);
+    setProofPhoto(null);
+    setRecipientName(item.recipient_name || "");
+    setCompletionNotes("");
+    setAmountReceived(item.cod_amount_due ? String(item.cod_amount_due) : "");
+    setCompletionError("");
+  }
+
+  async function completeOrder(event) {
+    event.preventDefault();
+    if (!completionTask) return;
+
+    if (!completionTask.has_delivery_confirmation && !proofPhoto) {
+      setCompletionError("Pilih foto bukti pengantaran terlebih dahulu.");
+      return;
+    }
+
+    const codAmount = Number(completionTask.cod_amount_due ?? completionTask.order_total ?? 0);
+    const receivedAmount = Number(amountReceived);
+    if (completionTask.is_cod && !completionTask.is_paid && receivedAmount !== codAmount) {
+      setCompletionError(`Nominal yang diterima harus sesuai tagihan COD ${rupiah(codAmount)}.`);
+      return;
+    }
+
+    try {
+      setCompleting(true);
+      setCompletionError("");
+
+      let currentTask = completionTask;
+      if (proofPhoto) {
+        const proofData = new FormData();
+        proofData.append("photo", proofPhoto);
+        if (recipientName.trim()) proofData.append("recipient_name", recipientName.trim());
+        if (completionNotes.trim()) proofData.append("notes", completionNotes.trim());
+        const { data } = await driverApi.post(`/courier/tasks/${currentTask.id}/proof`, proofData);
+        currentTask = data?.data?.delivery ?? { ...currentTask, has_delivery_confirmation: true };
+        updateAssignment(currentTask);
+      }
+
+      if (currentTask.is_cod && !currentTask.is_paid) {
+        const { data } = await driverApi.post(`/courier/tasks/${currentTask.id}/confirm-cod`, {
+          amount_received: receivedAmount,
+        });
+        currentTask = data?.data?.delivery ?? { ...currentTask, is_paid: true };
+        updateAssignment(currentTask);
+      }
+
+      const { data } = await driverApi.post(`/courier/tasks/${currentTask.id}/complete`);
+      updateAssignment(data?.data);
+      setCompletionTask(null);
+      setProofPhoto(null);
+    } catch (requestError) {
+      setCompletionError(
+        requestError.response?.data?.error?.message
+          || requestError.response?.data?.message
+          || requestError.message
+          || "Pesanan gagal diselesaikan.",
+      );
+    } finally {
+      setCompleting(false);
+    }
+  }
+
+  const closeCompletionForm = () => {
+    if (completing) return;
+    setCompletionTask(null);
+    setProofPhoto(null);
+    setCompletionError("");
+  };
 
   const today = getLocalDateKey();
   const activeToday = items.filter(
@@ -132,7 +224,10 @@ export default function Riwayat() {
           : "";
 
         return (
-          <article className="driver-history__card" key={item.id}>
+          <article
+            className={`driver-history__card${isCompleted ? " driver-history__card--completed" : ""}`}
+            key={item.id}
+          >
             <header className="driver-history__card-top">
               <span className={`driver-history__status driver-history__status--${item.assignment_status}`}>
                 {getStatusLabel(item)}
@@ -168,6 +263,14 @@ export default function Riwayat() {
                 <CheckCircle2 size={12} aria-hidden="true" />
                 {isCompleted ? "Pesanan Sudah Selesai" : getStatusLabel(item)}
               </button>
+            ) : item.assignment_status === "on_delivery" ? (
+              <button
+                className="driver-history__open-button"
+                type="button"
+                onClick={() => openCompletionForm(item)}
+              >
+                Pesanan Selesai
+              </button>
             ) : (
               <button
                 className="driver-history__open-button"
@@ -180,6 +283,89 @@ export default function Riwayat() {
           </article>
         );
       })}
+
+      {completionTask && (
+        <div className="driver-history__dialog-backdrop">
+          <section
+            className="driver-history__dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="driver-completion-title"
+          >
+            <header>
+              <div>
+                <h2 id="driver-completion-title">Selesaikan Pesanan</h2>
+                <p>Order #{completionTask.order_number}</p>
+              </div>
+              <button
+                type="button"
+                className="driver-history__dialog-close"
+                aria-label="Tutup"
+                disabled={completing}
+                onClick={closeCompletionForm}
+              >
+                <X size={15} />
+              </button>
+            </header>
+
+            <form onSubmit={completeOrder}>
+              {!completionTask.has_delivery_confirmation && (
+                <label>
+                  Foto bukti pengantaran
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    capture="environment"
+                    required
+                    onChange={(event) => setProofPhoto(event.target.files?.[0] ?? null)}
+                  />
+                  <small>Wajib, format JPG/PNG/WEBP, maksimal 5 MB.</small>
+                </label>
+              )}
+
+              <label>
+                Nama penerima (opsional)
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={recipientName}
+                  onChange={(event) => setRecipientName(event.target.value)}
+                />
+              </label>
+
+              <label>
+                Catatan (opsional)
+                <textarea
+                  maxLength={500}
+                  value={completionNotes}
+                  onChange={(event) => setCompletionNotes(event.target.value)}
+                />
+              </label>
+
+              {completionTask.is_cod && !completionTask.is_paid && (
+                <label>
+                  Nominal COD diterima
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={amountReceived}
+                    onChange={(event) => setAmountReceived(event.target.value)}
+                  />
+                  <small>Harus sesuai tagihan {rupiah(completionTask.cod_amount_due)}.</small>
+                </label>
+              )}
+
+              {completionError && <p className="driver-alert" role="alert">{completionError}</p>}
+
+              <button className="driver-history__submit-button" type="submit" disabled={completing}>
+                {completing ? "Memproses..." : "Konfirmasi Pesanan Selesai"}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
     </section>
   );
 }

@@ -2,24 +2,34 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Check,
-  ChevronRight,
   ClipboardList,
-  MapPin,
-  Navigation,
   RefreshCw,
   UserRound,
 } from "lucide-react";
-import api from "../../../../shared/services/api";
+import { driverApi, hasDriverAuthToken } from "../../../../shared/services/api";
 
 const rupiah = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
 
 function getScheduleLabel(startTime) {
-  if (!startTime) return "Jadwal pengantaran";
+  if (!startTime) return "Jadwal Pengantaran";
   const hour = Number(String(startTime || "").slice(0, 2));
-  if (!Number.isFinite(hour)) return "Jadwal pengantaran";
-  if (hour < 11) return "Jadwal pagi";
-  if (hour < 15) return "Jadwal siang";
-  return "Jadwal sore";
+  if (!Number.isFinite(hour)) return "Jadwal Pengantaran";
+  if (hour < 11) return "Jadwal Pagi";
+  if (hour < 15) return "Jadwal Siang";
+  return "Jadwal Sore";
+}
+
+function formatTime(time) {
+  const match = String(time || "").match(/^(\d{1,2}:\d{2})/);
+  return match?.[1] || "—";
+}
+
+function formatDistance(distanceMeters) {
+  const distance = Number(distanceMeters);
+  if (!Number.isFinite(distance) || distance <= 0) return "";
+  if (distance < 1000) return `${Math.round(distance)} m`;
+  const kilometers = Number((distance / 1000).toFixed(1));
+  return `${kilometers} km`;
 }
 
 export default function Tugas() {
@@ -38,7 +48,7 @@ export default function Tugas() {
     async function refreshTasks(showLoading) {
       if (showLoading && active) setLoading(true);
       try {
-        const tasksResponse = await api.get("/courier/tasks");
+        const tasksResponse = await driverApi.get("/courier/tasks");
         if (!active) return;
 
         const nextTasks = tasksResponse.data?.data ?? [];
@@ -57,8 +67,8 @@ export default function Tugas() {
     refreshTasks(true);
     const refreshInterval = window.setInterval(() => refreshTasks(false), 30000);
 
-    if (localStorage.getItem("sembakoplus.auth.token")) {
-      api.get("/profile")
+    if (hasDriverAuthToken()) {
+      driverApi.get("/profile")
         .then(({ data }) => {
           if (active) setUser(data?.data ?? null);
         })
@@ -82,12 +92,25 @@ export default function Tugas() {
     await refreshTasksRef.current?.();
   }
 
-  async function runAction(id, action) {
+  async function openTask(task) {
+    const action = task.assignment_status === "assigned"
+      ? "accept"
+      : task.assignment_status === "accepted"
+        ? "pickup"
+        : null;
+
+    if (!action) {
+      navigate(`/antaran?taskId=${task.id}`, { state: { task } });
+      return;
+    }
+
     try {
-      setBusyId(id);
+      setBusyId(task.id);
       setError("");
-      await api.post(`/courier/tasks/${id}/${action}`);
-      await loadTasks();
+      const { data } = await driverApi.post(`/courier/tasks/${task.id}/${action}`);
+      navigate(`/antaran?taskId=${task.id}`, {
+        state: { task: data?.data ?? { ...task, assignment_status: action === "accept" ? "accepted" : "picked_up" } },
+      });
     } catch (err) {
       setError(err.response?.data?.error?.message || "Aksi tugas gagal diproses.");
     } finally {
@@ -150,18 +173,6 @@ export default function Tugas() {
           Memuat tugas pengantaran...
         </p>
       )}
-      {!loading && !error && unacceptedCount > 0 && (
-        <aside className="driver-home__incoming" role="status">
-          <span className="driver-home__incoming-icon" aria-hidden="true">
-            <ClipboardList size={15} />
-          </span>
-          <span className="driver-home__incoming-copy">
-            <strong>Tugas antaran masuk!</strong>
-            <small>{unacceptedCount} pesanan tersedia untuk diterima</small>
-          </span>
-          <span className="driver-home__incoming-count">{unacceptedCount} baru</span>
-        </aside>
-      )}
       {!loading && !error && !tasks.length && (
         <article className="driver-home__empty">
           <span className="driver-home__empty-icon" aria-hidden="true">
@@ -185,10 +196,7 @@ export default function Tugas() {
 
       {!loading && !error && tasks.map((task) => {
         const items = task.items ?? [];
-        const totalQuantity = items.reduce(
-          (total, item) => total + Number(item.quantity || 0),
-          0,
-        );
+        const distance = formatDistance(task.route_distance_meters);
         const isAssigned = task.assignment_status === "assigned";
         const isAccepted = task.assignment_status === "accepted";
 
@@ -196,82 +204,43 @@ export default function Tugas() {
           <article className="driver-task-card" key={task.id}>
             <header className="driver-task-card__top">
               <span className="driver-task-card__schedule">
-                {getScheduleLabel(task.start_time)} · {task.start_time || "—"}–{task.end_time || "—"}
+                {getScheduleLabel(task.start_time)} · {formatTime(task.start_time)} - {formatTime(task.end_time)}
               </span>
               <strong>#{task.order_number}</strong>
             </header>
 
-            <div className="driver-task-card__recipient">
-              <strong>{task.recipient_name}</strong>
-              <span className={task.is_cod && !task.is_paid ? "is-cod" : "is-paid"}>
-                {task.is_cod
-                  ? task.is_paid
-                    ? "Lunas (COD)"
-                    : `COD ${rupiah(task.cod_amount_due)}`
-                  : "Lunas (QRIS)"}
-              </span>
-            </div>
+            <div className="driver-task-card__details">
+              <div className="driver-task-card__recipient">
+                <strong>{task.recipient_name}</strong>
+                <span className={task.is_cod && !task.is_paid ? "is-cod" : "is-paid"}>
+                  {task.is_cod
+                    ? task.is_paid
+                      ? "Lunas (COD)"
+                      : `COD ${rupiah(task.cod_amount_due)}`
+                    : "Lunas (QRIS)"}
+                </span>
+              </div>
 
-            <p className="driver-task-card__address">
-              <MapPin size={12} aria-hidden="true" />
-              <span>{task.address}</span>
-            </p>
-
-            {items.length > 0 && (
+              <p className="driver-task-card__address">{task.address}</p>
               <p className="driver-task-card__items">
-                {items.length} item sembako · {totalQuantity} unit
+                {items.length} Item Sembako{distance ? ` · Jarak ${distance}` : ""}
               </p>
-            )}
-
-            <div className="driver-task-card__actions">
-              {isAssigned && (
-                <>
-                  <button
-                    type="button"
-                    disabled={busyId === task.id}
-                    onClick={() => runAction(task.id, "accept")}
-                  >
-                    {busyId === task.id ? "Memproses..." : "Terima Tugas"}
-                  </button>
-                  <button
-                    type="button"
-                    className="is-text"
-                    disabled={busyId === task.id}
-                    onClick={() => runAction(task.id, "reject")}
-                  >
-                    Tolak
-                  </button>
-                </>
-              )}
-              {isAccepted && (
-                <button
-                  type="button"
-                  disabled={busyId === task.id}
-                  onClick={() => runAction(task.id, "pickup")}
-                >
-                  {busyId === task.id ? "Memproses..." : "Ambil Barang"}
-                </button>
-              )}
-              {!isAssigned && !isAccepted && (
-                <button
-                  type="button"
-                  onClick={() => navigate(`/antaran?taskId=${task.id}`, { state: { task } })}
-                >
-                  Lanjutkan Pengantaran
-                </button>
-              )}
-              <a href={task.maps_url} target="_blank" rel="noopener noreferrer">
-                <Navigation size={12} aria-hidden="true" />
-                Rute
-              </a>
-              <button
-                type="button"
-                className="is-text"
-                onClick={() => navigate(`/antaran?taskId=${task.id}`, { state: { task } })}
-              >
-                Detail <ChevronRight size={12} />
-              </button>
             </div>
+
+            <button
+              type="button"
+              className="driver-task-card__open"
+              disabled={busyId === task.id}
+              onClick={() => openTask(task)}
+            >
+              {busyId === task.id
+                ? "Memproses..."
+                : isAssigned
+                  ? "Terima & Buka Pengantaran"
+                  : isAccepted
+                    ? "Ambil Barang & Buka Pengantaran"
+                    : "Lanjutkan Pengantaran"}
+            </button>
           </article>
         );
       })}

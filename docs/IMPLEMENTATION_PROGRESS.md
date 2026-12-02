@@ -1,14 +1,26 @@
 # IMPLEMENTATION PROGRESS — SEMBAKOPLUS CUSTOMER FRONTEND & DRIVER PWA
 
+## Perbaikan Login Kurir & Dispatch Admin — 2 Desember 2026
+
+- `src/shared/pages/auth/Login.jsx`: login menghormati parameter `redirect` setelah autentikasi, menolak redirect ke origin lain, dan menampilkan konteks login kurir saat tujuan berada di `/driver/...`.
+- Saat login dari area kurir, autentikasi memakai API client dan penyimpanan token driver yang terpisah. Akun tanpa role `courier` ditolak sebelum token disimpan; login biasa tetap memakai sesi pelanggan.
+- `src/apps/driver/pages/tugas/Tugas.jsx`: kartu tugas menampilkan satu tombol utama. Label dan aksinya mengikuti status assignment: **Terima & Buka Pengantaran** untuk tugas baru, **Ambil Barang & Buka Pengantaran** setelah diterima, atau **Lanjutkan Pengantaran** untuk tugas yang sedang berjalan. Aksi yang sesuai diproses sebelum membuka detail antaran.
+- Pada frontend admin (`E:\Magang\admin-sembakoplus`), `src/pages/orders/OrdersList.jsx`: kontrol penugasan pada daftar pesanan sekarang membuka rincian pesanan; memilih kurir tidak langsung membuat assignment.
+- Pada frontend admin, `src/pages/orders/OrderDetailModal.jsx`: assignment dibuat hanya setelah admin menekan **Dispatch & Tugaskan Kurir**. Jika pesanan sudah memiliki assignment aktif, pemilihan kurir dan dispatch baru dinonaktifkan. Saat dispatch, pesanan berstatus `created` lebih dulu diubah ke `processing`. Ini mencegah tugas baru muncul di aplikasi kurir sebelum dispatch admin.
+- Perubahan dispatch tersebut mengatur alur UI admin; assignment yang sudah ada tidak otomatis dibatalkan atau diubah.
+- Verifikasi frontend driver dan admin: lint, build, dan `git diff --check` **PASS**. Pengujian browser terhadap server/API live belum dilakukan.
+
 ## Update Profil Kurir — 2 Desember 2026
 
 - **Suara Notifikasi Masuk** sekarang punya layar khusus dengan volume 0–100%, toggle getar, opsi pola nada bel/dering/sirine, pratinjau bunyi, dan penyimpanan backend. Bunyi menggunakan Web Audio, sedangkan getar bergantung dukungan browser/perangkat; aplikasi harus tetap berjalan untuk mendeteksi order.
 - Baris **Status Terima Order** di profil membuka layar khusus sesuai rancangan, dengan mode **Online Aktif**, **Istirahat Sebentar (30 Menit)**, dan **Offline/Selesai Shift** serta tombol simpan.
 - Status online/istirahat/offline tersimpan melalui `/courier/preferences`; waktu istirahat berakhir otomatis selepas 30 menit. Status offline tidak menerima assignment baru sampai kurir mengaktifkan kembali; penugasan aktif tidak diubah.
+- Riwayat menampilkan tombol **Pesanan Selesai** untuk pengantaran yang sedang berjalan. Konfirmasi mengikuti aturan backend: unggah foto bukti terlebih dahulu, lalu konfirmasi nominal COD bila belum lunas; setelah berhasil, kartu berpindah ke tampilan selesai.
 - Jadwal auto-offline/auto-online berdasarkan jam shift belum diterapkan karena backend belum memiliki konfigurasi shift kurir.
 - Preferensi penerimaan order dan volume suara kini dibaca/disimpan melalui `GET/PATCH /courier/preferences`; default akun kurir adalah menerima order dan volume kencang.
 - Assignment baru tidak dapat diberikan backend kepada kurir yang menonaktifkan penerimaan order. Daftar kurir admin mengirim status itu agar pemilih kurir bisa menonaktifkan opsi terkait.
 - Driver PWA memeriksa tugas setiap 30 detik selagi halaman terbuka dan memainkan nada ketika mendeteksi assignment baru sesuai volume akun. Ini bukan push notification dan tidak menjamin suara saat aplikasi/browser ditutup.
+- Token sesi aplikasi pelanggan dan driver kini disimpan serta dikirim melalui API client yang berbeda; login/logout atau token kedaluwarsa di satu aplikasi tidak mengubah sesi aplikasi lainnya. Token lama yang tersimpan pada key bersama dipindahkan ke sesi pelanggan, sehingga driver perlu login ulang sekali.
 - Halaman Hubungi Kasir/Admin menampilkan daftar nama dan nomor yang diatur admin di Pengaturan Toko, dengan tombol WhatsApp/telepon serta keadaan kosong bila kontak belum diisi. Data dimuat dari `GET /courier/contacts` khusus role `courier`; endpoint publik CS tidak digunakan untuk membagikan nomor internal.
 - Backend migration untuk preferensi kurir, status ketersediaan, preferensi suara, dan daftar kontak perlu dijalankan (`php artisan migrate`) sebelum fitur digunakan pada database aplikasi.
 - Verifikasi terbaru: backend `AdminOrderTest`, `CourierDeliveryTest`, dan `HelpAndSupportTest` **PASS** (21 tes, 172 assertion) menggunakan PHP 8.4.12; lint/build admin dan driver **PASS**; `git diff --check` dan Pint **PASS**. PHP default 8.3.26 tidak memenuhi persyaratan Composer. Browser E2E live belum dilakukan.
@@ -33,6 +45,7 @@
 
 ### Checkout, Voucher, Koin
 - Checkout memperlihatkan daftar produk dan total dari preview backend. Bila voucher ditolak, UI mempertahankan/ meminta ulang preview tanpa voucher agar subtotal, ongkir, dan total normal tetap terlihat; error voucher tetap ditampilkan.
+- Preview tagihan kini terikat pada produk, alamat, jadwal, voucher, dan koin yang dipilih; status perhitungan/prasyarat ditampilkan, kegagalan preview tanpa voucher dilaporkan, dan checkout menunggu total backend tersedia.
 - Penyebab penolakan `BELANJA35K` terverifikasi: `start_at=2026-12-01T09:54:00Z`, sementara waktu verifikasi sebelumnya `04:22:26 UTC`. Tidak mengubah jadwal promo.
 - Preview backend tanpa voucher teruji: subtotal `87500`, diskon produk `7875`, ongkir `8000`, total `87625`.
 - Voucher sudah bisa dilihat di `/profil/voucher` (voucher akun, publik, dan riwayat), dan dapat dipakai di checkout.

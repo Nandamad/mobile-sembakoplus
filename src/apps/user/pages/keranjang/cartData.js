@@ -1,4 +1,4 @@
-import api from "../../../../shared/services/api";
+import api, { hasAuthToken } from "../../../../shared/services/api";
 
 export const CART_UPDATED_EVENT = "sembakoplus:cart-updated";
 let cartItems = [];
@@ -61,7 +61,7 @@ export function getCartCount() {
 }
 
 export async function addCartItem(product, variant = product, quantity = 1) {
-  if (!localStorage.getItem("sembakoplus.auth.token")) {
+  if (!hasAuthToken()) {
     throw new Error("Silakan login sebelum menambahkan produk ke keranjang.");
   }
   const productVariantId = variant?.id;

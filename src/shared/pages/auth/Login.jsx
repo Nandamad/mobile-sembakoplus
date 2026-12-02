@@ -1,10 +1,30 @@
 import { useState } from "react";
-import api, { saveAuthToken } from "../../services/api";
+import { useLocation } from "react-router-dom";
+import api, { driverApi, saveAuthToken, saveDriverAuthToken } from "../../services/api";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { User, Lock, Eye, EyeOff } from "lucide-react";
 import "./Login.css";
 
+function getRedirectTarget(requestedRedirect) {
+  if (!requestedRedirect?.startsWith("/") || requestedRedirect.startsWith("//")) {
+    return "/beranda";
+  }
+
+  try {
+    const destination = new URL(requestedRedirect, window.location.origin);
+    if (destination.origin !== window.location.origin) return "/beranda";
+    return `${destination.pathname}${destination.search}${destination.hash}`;
+  } catch {
+    return "/beranda";
+  }
+}
+
 export default function Login() {
+  const location = useLocation();
+  const requestedRedirect = new URLSearchParams(location.search).get("redirect");
+  const redirectTarget = getRedirectTarget(requestedRedirect);
+  const redirectPath = new URL(redirectTarget, window.location.origin).pathname;
+  const isCourierLogin = redirectPath === "/driver" || redirectPath.startsWith("/driver/");
   const [login, setLogin] = useState(""); // No. HP atau email
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -16,12 +36,22 @@ export default function Login() {
     setError("");
     setLoading(true);
     try {
-      const response = await api.post("/auth/login", {
+      const authApi = isCourierLogin ? driverApi : api;
+      const response = await authApi.post("/auth/login", {
         identifier: login,
         password,
       });
-      saveAuthToken(response.data?.data?.token);
-      window.location.href = "/beranda";
+      const user = response.data?.data?.user;
+      if (isCourierLogin && !user?.roles?.includes("courier")) {
+        setError("Akun ini tidak memiliki akses kurir. Masuk dengan email atau No. HP akun kurir.");
+        return;
+      }
+      if (isCourierLogin) {
+        saveDriverAuthToken(response.data?.data?.token);
+      } else {
+        saveAuthToken(response.data?.data?.token);
+      }
+      window.location.href = redirectTarget;
     } catch (err) {
       setError(
         err.response?.data?.error?.message || err.response?.data?.message || "No. HP/email atau password salah."
@@ -37,9 +67,11 @@ export default function Login() {
         <img src="/logo.svg" width="35" alt="SembakoPlus" className="login__logo" />
       </header>
 
-      <h1 className="login__title">Masuk Akun</h1>
+      <h1 className="login__title">{isCourierLogin ? "Masuk Akun Kurir" : "Masuk Akun"}</h1>
       <p className="login__subtitle">
-        Masuk untuk melanjutkan belanja kebutuhan dapur segar dari pasar Cilacap.
+        {isCourierLogin
+          ? "Gunakan No. HP atau email yang terdaftar pada akun kurir."
+          : "Masuk untuk melanjutkan belanja kebutuhan dapur segar dari pasar Cilacap."}
       </p>
 
       <form onSubmit={handleSubmit} noValidate>
@@ -88,11 +120,15 @@ export default function Login() {
         </button>
       </form>
 
-      <GoogleSignInButton mode="signin" onError={setError} onLoadingChange={setLoading} />
+      {!isCourierLogin && (
+        <GoogleSignInButton mode="signin" onError={setError} onLoadingChange={setLoading} />
+      )}
 
-      <p className="login__register">
-        Belum punya akun? <a href="/daftar">Daftar Sekarang</a>
-      </p>
+      {!isCourierLogin && (
+        <p className="login__register">
+          Belum punya akun? <a href="/daftar">Daftar Sekarang</a>
+        </p>
+      )}
     </main>
   );
 }

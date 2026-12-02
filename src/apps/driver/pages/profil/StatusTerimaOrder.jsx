@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Circle } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import api from "../../../../shared/services/api";
+import { driverApi } from "../../../../shared/services/api";
 
 const modes = [
   {
@@ -32,7 +32,7 @@ export default function StatusTerimaOrder() {
 
   useEffect(() => {
     let active = true;
-    api.get("/courier/preferences")
+    driverApi.get("/courier/preferences")
       .then(({ data }) => {
         if (!active) return;
         const preferences = data?.data ?? {};
@@ -56,7 +56,7 @@ export default function StatusTerimaOrder() {
       setSaving(true);
       setError("");
       setNotice("");
-      const { data } = await api.patch("/courier/preferences", {
+      const { data } = await driverApi.patch("/courier/preferences", {
         availability_status: selectedMode,
       });
       setStatus(data?.data?.availability_status ?? selectedMode);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, Circle, Volume2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import api from "../../../../shared/services/api";
+import { driverApi } from "../../../../shared/services/api";
 import { playCourierTaskAlert } from "../../services/taskAlert";
 
 const soundOptions = [
@@ -55,7 +55,7 @@ export default function SuaraNotifikasi() {
 
   useEffect(() => {
     let active = true;
-    api.get("/courier/preferences")
+    driverApi.get("/courier/preferences")
       .then(({ data }) => {
         if (!active) return;
         const result = data?.data ?? {};
@@ -116,7 +116,7 @@ export default function SuaraNotifikasi() {
       setSaving(true);
       setError("");
       setNotice("");
-      const { data } = await api.patch("/courier/preferences", draft);
+      const { data } = await driverApi.patch("/courier/preferences", draft);
       const result = data?.data ?? {};
       const saved = {
         notification_volume_percent: getDefaultVolume(result),

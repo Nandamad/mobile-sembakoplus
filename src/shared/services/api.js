@@ -1,35 +1,71 @@
 import axios from "axios";
 
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1",
-  headers: { Accept: "application/json" },
-});
+const USER_AUTH_TOKEN_KEY = "sembakoplus.user.auth.token";
+const DRIVER_AUTH_TOKEN_KEY = "sembakoplus.driver.auth.token";
+const LEGACY_AUTH_TOKEN_KEY = "sembakoplus.auth.token";
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("sembakoplus.auth.token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+if (typeof localStorage !== "undefined") {
+  const legacyToken = localStorage.getItem(LEGACY_AUTH_TOKEN_KEY);
+  if (legacyToken && !localStorage.getItem(USER_AUTH_TOKEN_KEY)) {
+    localStorage.setItem(USER_AUTH_TOKEN_KEY, legacyToken);
+  }
+  localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+}
 
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem("sembakoplus.auth.token");
-      if (window.location.pathname !== "/masuk") {
-        window.location.href = "/masuk?redirect=" + encodeURIComponent(window.location.pathname);
+function createApiClient(tokenKey) {
+  const client = axios.create({
+    baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1",
+    headers: { Accept: "application/json" },
+  });
+
+  client.interceptors.request.use((config) => {
+    const token = localStorage.getItem(tokenKey);
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+  });
+
+  client.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      if (error.response?.status === 401) {
+        localStorage.removeItem(tokenKey);
+        if (window.location.pathname !== "/masuk") {
+          const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+          window.location.href = `/masuk?redirect=${encodeURIComponent(currentPath)}`;
+        }
       }
-    }
-    return Promise.reject(error);
-  },
-);
+      return Promise.reject(error);
+    },
+  );
+
+  return client;
+}
+
+const api = createApiClient(USER_AUTH_TOKEN_KEY);
+export const driverApi = createApiClient(DRIVER_AUTH_TOKEN_KEY);
 
 export function saveAuthToken(token) {
-  if (token) localStorage.setItem("sembakoplus.auth.token", token);
+  if (token) localStorage.setItem(USER_AUTH_TOKEN_KEY, token);
 }
 
 export function clearAuthToken() {
-  localStorage.removeItem("sembakoplus.auth.token");
+  localStorage.removeItem(USER_AUTH_TOKEN_KEY);
+}
+
+export function hasAuthToken() {
+  return Boolean(localStorage.getItem(USER_AUTH_TOKEN_KEY));
+}
+
+export function saveDriverAuthToken(token) {
+  if (token) localStorage.setItem(DRIVER_AUTH_TOKEN_KEY, token);
+}
+
+export function clearDriverAuthToken() {
+  localStorage.removeItem(DRIVER_AUTH_TOKEN_KEY);
+}
+
+export function hasDriverAuthToken() {
+  return Boolean(localStorage.getItem(DRIVER_AUTH_TOKEN_KEY));
 }
 
 export default api;

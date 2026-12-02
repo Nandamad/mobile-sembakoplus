@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import api from "../../../../shared/services/api";
+import api, { hasAuthToken } from "../../../../shared/services/api";
 import { Search, Bell, ShoppingCart, LayoutGrid, ArrowRight, Clock3, Zap } from "lucide-react";
 import ProductCard from "../../components/ProductCard";
 import BottomNav from "../../components/BottomNav";
@@ -206,7 +206,7 @@ export default function Beranda() {
   useEffect(() => {
     const updateCartCount = () => setCart(getCartCount());
     window.addEventListener(CART_UPDATED_EVENT, updateCartCount);
-    if (localStorage.getItem("sembakoplus.auth.token")) {
+    if (hasAuthToken()) {
       loadCart().catch((error) => console.error("Gagal memuat keranjang", error));
     }
     return () => window.removeEventListener(CART_UPDATED_EVENT, updateCartCount);

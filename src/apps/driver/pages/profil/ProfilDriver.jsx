@@ -9,7 +9,12 @@ import {
   Phone,
   Volume2,
 } from "lucide-react";
-import api, { clearAuthToken, saveAuthToken } from "../../../../shared/services/api";
+import {
+  clearDriverAuthToken,
+  driverApi,
+  hasDriverAuthToken,
+  saveDriverAuthToken,
+} from "../../../../shared/services/api";
 
 const rupiah = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
 const terminalStatuses = ["completed", "failed", "rejected", "cancelled"];
@@ -31,8 +36,8 @@ function getContactsCount(supportContact) {
 
 async function loadCourierSummary() {
   const [tasksResponse, historyResponse] = await Promise.all([
-    api.get("/courier/tasks"),
-    api.get("/courier/history"),
+    driverApi.get("/courier/tasks"),
+    driverApi.get("/courier/history"),
   ]);
   const today = getLocalDateKey();
   const todayTasks = (tasksResponse.data?.data ?? []).filter(
@@ -51,7 +56,7 @@ async function loadCourierSummary() {
 
 export default function ProfilDriver() {
   const navigate = useNavigate();
-  const [hasStoredToken] = useState(() => Boolean(localStorage.getItem("sembakoplus.auth.token")));
+  const [hasStoredToken] = useState(hasDriverAuthToken);
   const [user, setUser] = useState(null);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -69,7 +74,7 @@ export default function ProfilDriver() {
   useEffect(() => {
     if (!hasStoredToken) return undefined;
     let active = true;
-    api.get("/profile")
+    driverApi.get("/profile")
       .then(({ data }) => active && setUser(data?.data ?? null))
       .catch((err) => {
         if (active) {
@@ -97,7 +102,7 @@ export default function ProfilDriver() {
     let active = true;
 
     const requests = [
-      api.get("/courier/contacts")
+      driverApi.get("/courier/contacts")
         .then(({ data }) => active && setSupportContact(data?.data ?? []))
         .catch((err) => {
           if (active) {
@@ -110,7 +115,7 @@ export default function ProfilDriver() {
 
     if (isCourier) {
       requests.push(
-        api.get("/courier/preferences")
+        driverApi.get("/courier/preferences")
           .then(({ data }) => active && setPreferences(data?.data ?? null))
           .catch((err) => {
             if (active) {
@@ -132,9 +137,15 @@ export default function ProfilDriver() {
       setError("");
       setSettingsLoading(true);
       setSettingsError("");
-      const { data } = await api.post("/auth/login", { identifier, password });
-      saveAuthToken(data?.data?.token);
-      setUser(data?.data?.user ?? null);
+      const { data } = await driverApi.post("/auth/login", { identifier, password });
+      const nextUser = data?.data?.user ?? null;
+      if (!nextUser?.roles?.includes("courier")) {
+        setError("Akun ini tidak memiliki akses kurir. Masuk dengan akun kurir terdaftar.");
+        setSettingsLoading(false);
+        return;
+      }
+      saveDriverAuthToken(data?.data?.token);
+      setUser(nextUser);
       setPassword("");
       setSummaryLoading(true);
       try {
@@ -155,11 +166,11 @@ export default function ProfilDriver() {
 
   async function handleLogout() {
     try {
-      await api.post("/auth/logout");
+      await driverApi.post("/auth/logout");
     } catch {
       // Token tetap dibersihkan agar sesi lokal dapat ditutup.
     } finally {
-      clearAuthToken();
+      clearDriverAuthToken();
       setUser(null);
       setSummary(null);
       setPreferences(null);

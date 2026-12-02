@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../../../../shared/services/api";
+import api, { hasAuthToken } from "../../../../shared/services/api";
 import { mapApiProduct } from "../../../../shared/utils/productMapper";
 import { Bell, Minus, Plus, ShoppingCart } from "lucide-react";
 import BottomNav from "../../components/BottomNav";
@@ -121,7 +121,7 @@ export default function Promo() {
       setCartCount(getCartCount());
     };
     window.addEventListener(CART_UPDATED_EVENT, syncCart);
-    if (localStorage.getItem("sembakoplus.auth.token")) {
+    if (hasAuthToken()) {
       loadCart().catch(() => {});
     }
     return () => window.removeEventListener(CART_UPDATED_EVENT, syncCart);

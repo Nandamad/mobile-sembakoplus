@@ -11,7 +11,7 @@ import {
   Phone,
   Route,
 } from "lucide-react";
-import api from "../../../../shared/services/api";
+import { driverApi } from "../../../../shared/services/api";
 
 const rupiah = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
 
@@ -49,13 +49,13 @@ export default function Antaran() {
   useEffect(() => {
     let active = true;
     const request = taskId
-      ? api.get(`/courier/tasks/${taskId}`).then(({ data }) => {
+      ? driverApi.get(`/courier/tasks/${taskId}`).then(({ data }) => {
           if (active) {
             setTask(data?.data ?? null);
             setError("");
           }
         })
-      : api.get("/courier/tasks").then(({ data }) => {
+      : driverApi.get("/courier/tasks").then(({ data }) => {
           if (!active) return;
           const activeList = data?.data ?? [];
           const current = activeList.find((item) => ["picked_up", "on_delivery", "accepted"].includes(item.assignment_status)) ?? activeList[0] ?? null;
@@ -78,7 +78,7 @@ export default function Antaran() {
       setBusy(true);
       setError("");
       setNotice("");
-      const { data } = await api.post(`/courier/tasks/${task.id}/${action}`);
+      const { data } = await driverApi.post(`/courier/tasks/${task.id}/${action}`);
       setTask(data?.data ?? task);
       setNotice(
         action === "accept"

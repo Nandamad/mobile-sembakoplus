@@ -8,7 +8,7 @@ import ProfilDriver from "./pages/profil/ProfilDriver";
 import StatusTerimaOrder from "./pages/profil/StatusTerimaOrder";
 import SuaraNotifikasi from "./pages/profil/SuaraNotifikasi";
 import HubungiKasir from "./pages/profil/HubungiKasir";
-import api from "../../shared/services/api";
+import { driverApi, hasDriverAuthToken } from "../../shared/services/api";
 import { playCourierTaskAlert } from "./services/taskAlert";
 import "./DriverApp.css";
 
@@ -33,7 +33,7 @@ function DriverShell() {
     async function checkIncomingTasks() {
       if (taskState.current.inFlight) return;
 
-      if (!localStorage.getItem("sembakoplus.auth.token")) {
+      if (!hasDriverAuthToken()) {
         taskState.current = { initialized: false, ids: new Set(), inFlight: false };
         setNotificationError("");
         return;
@@ -42,8 +42,8 @@ function DriverShell() {
       taskState.current.inFlight = true;
       try {
         const [tasksResponse, preferencesResponse] = await Promise.all([
-          api.get("/courier/tasks"),
-          api.get("/courier/preferences"),
+          driverApi.get("/courier/tasks"),
+          driverApi.get("/courier/preferences"),
         ]);
         if (!active) return;
 

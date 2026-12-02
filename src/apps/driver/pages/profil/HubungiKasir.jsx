@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, MessageCircle, Phone, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import api from "../../../../shared/services/api";
+import { driverApi } from "../../../../shared/services/api";
 
 function getInitials(name) {
   return String(name || "")
@@ -20,7 +20,7 @@ export default function HubungiKasir() {
 
   useEffect(() => {
     let active = true;
-    api.get("/courier/contacts")
+    driverApi.get("/courier/contacts")
       .then(({ data }) => {
         if (active) setContacts(Array.isArray(data?.data) ? data.data : []);
       })
