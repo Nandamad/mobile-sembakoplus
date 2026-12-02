@@ -1,9 +1,38 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Camera, CheckCircle2, Navigation, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  MapPin,
+  MessageCircle,
+  Navigation,
+  PackageCheck,
+  Phone,
+  Route,
+} from "lucide-react";
 import api from "../../../../shared/services/api";
 
 const rupiah = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
+
+function formatPhoneForWhatsApp(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+}
+
+function formatRoute(distanceMeters, durationSeconds) {
+  const distance = Number(distanceMeters);
+  const duration = Number(durationSeconds);
+  if (!Number.isFinite(distance) || distance <= 0) return "Rute belum tersedia";
+  const kilometers = distance >= 1000
+    ? `${(distance / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`
+    : `${Math.round(distance)} m`;
+  const minutes = Number.isFinite(duration) && duration > 0
+    ? ` (+${Math.max(1, Math.round(duration / 60))} menit)`
+    : "";
+  return `${kilometers}${minutes}`;
+}
 
 export default function Antaran() {
   const navigate = useNavigate();
@@ -12,9 +41,6 @@ export default function Antaran() {
   const taskId = searchParams.get("taskId") || state?.task?.id || null;
 
   const [task, setTask] = useState(state?.task ?? null);
-  const [photo, setPhoto] = useState(null);
-  const [recipientName, setRecipientName] = useState("");
-  const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,160 +72,170 @@ export default function Antaran() {
     return () => { active = false; };
   }, [taskId]);
 
-  async function handleUploadProof(event) {
-    event.preventDefault();
-    if (!task || !photo) return;
-    try {
-      setBusy(true);
-      setError("");
-      setNotice("");
-      const formData = new FormData();
-      formData.append("photo", photo);
-      if (recipientName.trim()) formData.append("recipient_name", recipientName.trim());
-      if (notes.trim()) formData.append("notes", notes.trim());
-
-      const { data } = await api.post(`/courier/tasks/${task.id}/proof`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      setTask(data?.data?.delivery ?? task);
-      setPhoto(null);
-      setNotice("Foto bukti pengantaran berhasil diunggah.");
-    } catch (err) {
-      setError(err.response?.data?.error?.message || "Gagal mengunggah foto bukti.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleConfirmCod() {
+  async function handleTaskAction(action) {
     if (!task) return;
     try {
       setBusy(true);
       setError("");
       setNotice("");
-      const { data } = await api.post(`/courier/tasks/${task.id}/confirm-cod`, {
-        amount_received: task.cod_amount_due,
-      });
-      setTask(data?.data?.delivery ?? task);
-      setNotice("Pembayaran COD berhasil dikonfirmasi.");
+      const { data } = await api.post(`/courier/tasks/${task.id}/${action}`);
+      setTask(data?.data ?? task);
+      setNotice(
+        action === "accept"
+          ? "Tugas berhasil diterima."
+          : "Pengantaran dimulai. Semoga lancar!",
+      );
     } catch (err) {
-      setError(err.response?.data?.error?.message || "Konfirmasi COD gagal.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleComplete() {
-    if (!task) return;
-    try {
-      setBusy(true);
-      setError("");
-      setNotice("");
-      await api.post(`/courier/tasks/${task.id}/complete`);
-      navigate("/riwayat");
-    } catch (err) {
-      setError(err.response?.data?.error?.message || "Gagal menyelesaikan pengantaran.");
+      setError(err.response?.data?.error?.message || "Status pengantaran gagal diperbarui.");
     } finally {
       setBusy(false);
     }
   }
 
   if (loading) {
-    return <p className="driver-empty">Memuat detail antaran...</p>;
+    return <p className="driver-home__loading">Memuat detail antaran...</p>;
   }
 
   if (!task) {
     return (
-      <section className="driver-app__placeholder">
-        <h2>Tidak Ada Antaran Aktif</h2>
-        <p>{error || "Pilih tugas aktif dari halaman Tugas."}</p>
+      <section className="driver-delivery__unavailable">
+        <h2>Detail antaran tidak tersedia</h2>
+        <p>{error || "Pilih tugas dari halaman Tugas Antar."}</p>
+        <button type="button" onClick={() => navigate("/tugas")}>Kembali ke Tugas Antar</button>
       </section>
     );
   }
 
+  const items = task.items ?? [];
+  const whatsappPhone = formatPhoneForWhatsApp(task.recipient_phone);
+  const isCodUnpaid = task.is_cod && !task.is_paid;
+  const canStartDelivery = ["accepted", "picked_up"].includes(task.assignment_status);
+
   return (
-    <section className="driver-section">
-      <article className="driver-card">
-        <header className="driver-card__top">
-          <div>
-            <strong>#{task.order_number}</strong>
-            <small>Status Tugas: {task.assignment_status} • Pesanan: {task.order_status}</small>
-          </div>
-          <a href={task.maps_url} target="_blank" rel="noopener noreferrer" className="driver-link-btn">
-            <Navigation size={12} /> Peta
-          </a>
-        </header>
-
-        <p className="driver-card__addr">
-          {task.recipient_name} ({task.recipient_phone})<br />
-          {task.address}
-        </p>
-
-        <div className="driver-items">
-          {(task.items ?? []).map((item) => (
-            <div key={item.id}>
-              <span>{item.product_name} ({item.variant_name})</span>
-              <strong>{item.quantity}x</strong>
-            </div>
-          ))}
-        </div>
-
-        <p className="driver-card__meta">
-          {task.is_cod
-            ? (task.is_paid ? "COD: Lunas" : `Tagihan COD: ${rupiah(task.cod_amount_due)}`)
-            : "Pembayaran: QRIS (Lunas)"}
-        </p>
-      </article>
-
-      <form className="driver-card driver-form" onSubmit={handleUploadProof}>
-        <h3>1. Unggah Foto Bukti Pengantaran</h3>
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
-        />
-        <input
-          type="text"
-          placeholder="Nama penerima (opsional)"
-          value={recipientName}
-          onChange={(event) => setRecipientName(event.target.value)}
-        />
-        <input
-          type="text"
-          placeholder="Catatan pengantaran (opsional)"
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-        />
-        <button type="submit" disabled={!photo || busy}>
-          <Camera size={13} /> {task.has_delivery_confirmation ? "Perbarui Foto Bukti" : "Unggah Foto Bukti"}
-        </button>
-      </form>
-
-      {task.is_cod && !task.is_paid && (
-        <div className="driver-card driver-form">
-          <h3>2. Konfirmasi Uang COD</h3>
-          <button type="button" disabled={busy || !task.has_delivery_confirmation} onClick={handleConfirmCod}>
-            <Wallet size={13} /> Terima Tunai {rupiah(task.cod_amount_due)}
-          </button>
-          {!task.has_delivery_confirmation && (
-            <small>Unggah foto bukti terlebih dahulu sebelum mengonfirmasi tunai COD.</small>
-          )}
-        </div>
-      )}
-
-      <div className="driver-card driver-form">
-        <h3>3. Selesaikan Pengantaran</h3>
+    <section className="driver-delivery">
+      <header className="driver-delivery__header">
         <button
           type="button"
-          disabled={busy || !task.has_delivery_confirmation || (task.is_cod && !task.is_paid)}
-          onClick={handleComplete}
+          className="driver-delivery__back"
+          aria-label="Kembali ke daftar tugas"
+          onClick={() => navigate("/tugas")}
         >
-          <CheckCircle2 size={13} /> Tandai Pengantaran Selesai
+          <ArrowLeft size={17} />
         </button>
+        <span>
+          <strong>Detail Pengantaran</strong>
+          <small>Order #{task.order_number} · {task.start_time || "—"}–{task.end_time || "—"}</small>
+        </span>
+      </header>
+
+      <div className="driver-delivery__content">
+        <article className="driver-delivery__card">
+          <div className="driver-delivery__target">
+            <div>
+              <small>Tujuan</small>
+              <h2>{task.recipient_name}</h2>
+            </div>
+            {isCodUnpaid && (
+              <span className="driver-delivery__cod-badge">COD {rupiah(task.cod_amount_due)}</span>
+            )}
+          </div>
+
+          <p className="driver-delivery__address">
+            <MapPin size={13} aria-hidden="true" />
+            <span>{task.address}</span>
+          </p>
+          {task.address_notes && (
+            <p className="driver-delivery__landmark">
+              <strong>Patokan:</strong> {task.address_notes}
+            </p>
+          )}
+
+          <div className="driver-delivery__contacts">
+            {whatsappPhone && (
+              <a
+                href={`https://wa.me/${whatsappPhone}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle size={12} aria-hidden="true" />
+                WhatsApp
+              </a>
+            )}
+            {task.recipient_phone && (
+              <a href={`tel:${task.recipient_phone}`}>
+                <Phone size={12} aria-hidden="true" />
+                Telepon
+              </a>
+            )}
+          </div>
+        </article>
+
+        <article className="driver-delivery__card">
+          <h2 className="driver-delivery__section-title">
+            <PackageCheck size={14} aria-hidden="true" />
+            {items.length} Barang Sembako Dibawa
+          </h2>
+          <div className="driver-delivery__items">
+            {items.map((item) => (
+              <div className="driver-delivery__item" key={item.id}>
+                <Check size={12} aria-hidden="true" />
+                <span>
+                  {item.quantity}x {item.product_name}
+                  {item.variant_name ? ` ${item.variant_name}` : ""}
+                </span>
+              </div>
+            ))}
+            {!items.length && <p>Rincian barang tidak tersedia.</p>}
+          </div>
+        </article>
+
+        <article className="driver-delivery__card driver-delivery__summary">
+          <div>
+            <span><Route size={11} /> Jarak & estimasi rute</span>
+            <strong>{formatRoute(task.route_distance_meters, task.route_duration_seconds)}</strong>
+          </div>
+          <div>
+            <span>Metode pembayaran</span>
+            <strong>{task.is_cod ? "Tunai di tempat (COD)" : "QRIS"}</strong>
+          </div>
+          {task.is_cod && (
+            <div className="driver-delivery__summary-total">
+              <span>{isCodUnpaid ? "Wajib tagih tunai (COD)" : "Pembayaran COD"}</span>
+              <strong>{isCodUnpaid ? rupiah(task.cod_amount_due) : "Lunas"}</strong>
+            </div>
+          )}
+        </article>
+
+        {error && <p className="driver-alert" role="alert">{error}</p>}
+        {notice && <p className="driver-notice" role="status">{notice}</p>}
       </div>
 
-      {error && <p className="driver-alert" role="alert">{error}</p>}
-      {notice && <p className="driver-notice" role="status">{notice}</p>}
+      <footer className="driver-delivery__footer">
+        {task.assignment_status === "assigned" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleTaskAction("accept")}
+          >
+            <CheckCircle2 size={14} />
+            {busy ? "Memproses..." : "Terima Tugas"}
+          </button>
+        ) : canStartDelivery ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleTaskAction("on-delivery")}
+          >
+            <Navigation size={14} />
+            {busy ? "Memproses..." : "Antar Pesanan (Mulai Jalan)"}
+          </button>
+        ) : (
+          <a href={task.maps_url} target="_blank" rel="noopener noreferrer">
+            <Navigation size={14} />
+            Buka Navigasi
+          </a>
+        )}
+      </footer>
     </section>
   );
 }

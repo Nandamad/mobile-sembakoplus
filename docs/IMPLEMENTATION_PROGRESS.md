@@ -1,5 +1,34 @@
 # IMPLEMENTATION PROGRESS — SEMBAKOPLUS CUSTOMER FRONTEND & DRIVER PWA
 
+## Update Profil Kurir — 2 Desember 2026
+
+- **Suara Notifikasi Masuk** sekarang punya layar khusus dengan volume 0–100%, toggle getar, opsi pola nada bel/dering/sirine, pratinjau bunyi, dan penyimpanan backend. Bunyi menggunakan Web Audio, sedangkan getar bergantung dukungan browser/perangkat; aplikasi harus tetap berjalan untuk mendeteksi order.
+- Baris **Status Terima Order** di profil membuka layar khusus sesuai rancangan, dengan mode **Online Aktif**, **Istirahat Sebentar (30 Menit)**, dan **Offline/Selesai Shift** serta tombol simpan.
+- Status online/istirahat/offline tersimpan melalui `/courier/preferences`; waktu istirahat berakhir otomatis selepas 30 menit. Status offline tidak menerima assignment baru sampai kurir mengaktifkan kembali; penugasan aktif tidak diubah.
+- Jadwal auto-offline/auto-online berdasarkan jam shift belum diterapkan karena backend belum memiliki konfigurasi shift kurir.
+- Preferensi penerimaan order dan volume suara kini dibaca/disimpan melalui `GET/PATCH /courier/preferences`; default akun kurir adalah menerima order dan volume kencang.
+- Assignment baru tidak dapat diberikan backend kepada kurir yang menonaktifkan penerimaan order. Daftar kurir admin mengirim status itu agar pemilih kurir bisa menonaktifkan opsi terkait.
+- Driver PWA memeriksa tugas setiap 30 detik selagi halaman terbuka dan memainkan nada ketika mendeteksi assignment baru sesuai volume akun. Ini bukan push notification dan tidak menjamin suara saat aplikasi/browser ditutup.
+- Halaman Hubungi Kasir/Admin menampilkan daftar nama dan nomor yang diatur admin di Pengaturan Toko, dengan tombol WhatsApp/telepon serta keadaan kosong bila kontak belum diisi. Data dimuat dari `GET /courier/contacts` khusus role `courier`; endpoint publik CS tidak digunakan untuk membagikan nomor internal.
+- Backend migration untuk preferensi kurir, status ketersediaan, preferensi suara, dan daftar kontak perlu dijalankan (`php artisan migrate`) sebelum fitur digunakan pada database aplikasi.
+- Verifikasi terbaru: backend `AdminOrderTest`, `CourierDeliveryTest`, dan `HelpAndSupportTest` **PASS** (21 tes, 172 assertion) menggunakan PHP 8.4.12; lint/build admin dan driver **PASS**; `git diff --check` dan Pint **PASS**. PHP default 8.3.26 tidak memenuhi persyaratan Composer. Browser E2E live belum dilakukan.
+
+### Rincian Perubahan Source Control — 2 Desember 2026
+
+**File aplikasi diubah (6):**
+- `src/apps/driver/App.jsx`: menambahkan rute layar status order, suara notifikasi, dan kontak kasir; memeriksa tugas baru berkala dan memicu peringatan saat ada assignment baru.
+- `src/apps/driver/DriverApp.css`: menambahkan dan menyesuaikan gaya untuk layar tugas, detail antaran, riwayat, profil, status order, kontak, dan pengaturan notifikasi.
+- `src/apps/driver/pages/antaran/Antaran.jsx`: menampilkan rincian tugas/antaran, kontak penerima, estimasi rute, informasi COD, dan aksi sesuai status assignment.
+- `src/apps/driver/pages/profil/ProfilDriver.jsx`: melengkapi profil dengan ringkasan aktivitas, preferensi kurir, pintasan ke pengaturan, dan logout.
+- `src/apps/driver/pages/riwayat/Riwayat.jsx`: menampilkan tugas aktif dan riwayat selesai beserta ringkasan dan status pengantaran.
+- `src/apps/driver/pages/tugas/Tugas.jsx`: melengkapi daftar tugas dengan ringkasan tugas/COD, pemuatan ulang, informasi order, serta aksi menerima, menolak, dan mengambil tugas.
+
+**File aplikasi baru (4):**
+- `src/apps/driver/pages/profil/HubungiKasir.jsx`: memuat kontak kasir/admin untuk kurir dan menyediakan aksi WhatsApp/telepon.
+- `src/apps/driver/pages/profil/StatusTerimaOrder.jsx`: menyediakan pilihan status aktif, istirahat 30 menit, dan offline, lalu menyimpan preferensi.
+- `src/apps/driver/pages/profil/SuaraNotifikasi.jsx`: menyediakan pengaturan volume, getar, pilihan nada, tes bunyi, dan penyimpanan preferensi.
+- `src/apps/driver/services/taskAlert.js`: helper untuk memainkan pola nada dengan Web Audio dan getar bila didukung perangkat.
+
 ## Catatan Pengerjaan — 1 Desember 2026
 
 ### Checkout, Voucher, Koin
@@ -16,11 +45,21 @@
 - Verifikasi browser: dari `/profil/alamat/ubah`, klik kembali menuju `/profil/alamat`.
 - Verifikasi frontend setelah perubahan: `npm run lint`, `npm run build`, `git diff --check` **PASS**.
 
-### Kurir & Google Maps — Audit, Belum Dibangun
+### PWA Driver — Beranda Tugas dan Antaran
 - Backend order menyimpan snapshot alamat dan koordinat pelanggan; `CourierDeliveryResource` mengembalikan `latitude`, `longitude`, dan `maps_url` memakai Google Maps Search.
-- Endpoint tugas/accept kurir tersedia. Backend belum melakukan redirect otomatis ke Maps; redirect perlu dilakukan oleh frontend kurir setelah API accept berhasil.
-- URL resource saat ini `maps/search`, belum URL rute `maps/dir`; frontend kurir belum dibuat dan belum ada E2E alur tombol terima → Google Maps.
+- Driver PWA tersedia di `src/apps/driver/`: daftar tugas, detail antaran, riwayat, dan profil/login kurir terhubung ke endpoint courier.
+- Beranda tugas kini memiliki kartu profil, ringkasan tugas aktif/belum diambil/tagihan COD dari data API, empty state saat tidak ada penugasan, tombol muat ulang, serta navigasi bawah tiga bagian seperti rancangan.
+- Saat ada tugas, daftar menampilkan banner jumlah tugas baru, slot waktu dan nomor pesanan, penerima, alamat, ringkasan item, status/nominal COD, serta aksi yang mengikuti status assignment (`accept`, `reject`, `pickup`, buka detail/rute).
+- Kartu tugas memakai alamat dan jumlah item; jarak tempuh ditampilkan pada detail dari estimasi yang tersimpan di order.
+- Detail pengantaran menampilkan penerima, alamat/patokan, tautan WhatsApp/telepon, daftar item, jarak/estimasi, metode pembayaran, dan nominal COD dengan tombol footer yang mengikuti status tugas.
+- Bukti pengantaran, konfirmasi pembayaran COD, dan penyelesaian pesanan tidak ditampilkan di halaman detail karena tidak ada di rancangan UI yang diberikan.
+- Halaman riwayat menggabungkan tugas aktif dan riwayat selesai, menampilkan ringkasan hari ini, status/waktu, alamat, nominal pembayaran, item, dan jarak; tugas aktif membuka detail dan tugas terminal ditandai sesuai statusnya.
+- Profil kurir menampilkan nama, ID akun, status akun, WhatsApp/email, ringkasan aktivitas hari ini dari API, pintasan ke status terima order, pengaturan volume suara, kontak kasir/admin, serta logout. Status terima order memiliki layar terpisah dengan mode online/istirahat/offline. Kendaraan/toko asal dan shift tetap tidak ditampilkan karena belum tersedia pada kontrak backend.
+- `CourierDeliveryResource` menambahkan `address_notes`, `route_distance_meters`, `route_duration_seconds`, `order_total`, dan `completed_at`; uji feature courier menegaskan data tersebut pada payload.
+- Detail antaran tetap dapat dibuka dari kartu tugas. UI tidak mengklaim status online/availability operasional backend; indikator hanya menyatakan sesi profil terhubung.
+- URL navigasi resource saat ini `maps/search`, belum URL rute `maps/dir`; belum ada verifikasi browser E2E alur tombol terima → Google Maps.
 - Data alamat baru mewajibkan koordinat melalui API, namun validitas koordinat order lama pada resource kurir belum diaudit penuh.
+- Verifikasi UI: `npm run lint`, `npm run build`, dan `git diff --check` **PASS**; build tetap memberi peringatan chunk JavaScript >500 kB. Empty state, daftar pesanan, detail antaran, riwayat, dan profil diperiksa di browser dengan respons API lokal terkontrol; browser E2E terhadap API nyata belum dilakukan. `CourierDeliveryTest.php` **PASS** (7 tests, 45 assertions) menggunakan PHP 8.4.12; PHP default 8.3.26 tidak memenuhi versi Composer. PHP lint backend **PASS**.
 
 ### Simulasi Order COD
 - User menyetujui simulasi COD nyata, tetapi simulasi belum dijalankan: browser Chrome awalnya terkunci dan baru kemudian berhasil dibuka, namun tidak tersedia kredensial login customer tersimpan. Vault menawarkan penyimpanan login tetapi pengguna menolak.
