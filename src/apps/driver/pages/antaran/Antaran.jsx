@@ -79,12 +79,17 @@ export default function Antaran() {
       setError("");
       setNotice("");
       const { data } = await driverApi.post(`/courier/tasks/${task.id}/${action}`);
-      setTask(data?.data ?? task);
+      const updatedTask = data?.data ?? task;
+      setTask(updatedTask);
       setNotice(
         action === "accept"
           ? "Tugas berhasil diterima."
-          : "Pengantaran dimulai. Semoga lancar!",
+          : "Pengantaran dimulai. Membuka Google Maps...",
       );
+
+      if (action === "on-delivery" && updatedTask.maps_url) {
+        window.location.assign(updatedTask.maps_url);
+      }
     } catch (err) {
       setError(err.response?.data?.error?.message || "Status pengantaran gagal diperbarui.");
     } finally {

@@ -1,5 +1,30 @@
 # IMPLEMENTATION PROGRESS — SEMBAKOPLUS CUSTOMER FRONTEND & DRIVER PWA
 
+## Audit Koin Customer dan Akses LAN — 3 Desember 2026
+
+- Profil menampilkan saldo koin dan estimasi rupiah, tetapi baris koin belum membuka halaman detail. UX belum menjelaskan tegas bahwa estimasi tersebut bukan uang tunai.
+- Halaman katalog/penukaran reward dan riwayat koin customer belum terverifikasi lengkap. Jangan klaim alur koin customer selesai.
+- Checkout mengirim jumlah koin, backend menjadi sumber perhitungan diskon dan validasi. Jumlah di atas batas ditolak, bukan otomatis dikurangi; batas perlu terlihat bagi customer.
+- Vite customer/driver tetap bind `0.0.0.0:5173` agar HP dapat mengakses melalui LAN. Pertahankan selama pengujian; batasi ke `127.0.0.1` setelah testing LAN selesai.
+
+
+## Google Maps Handoff Saat Mulai Antar — 3 Desember 2026
+
+- Tombol **Antar Pesanan (Mulai Jalan)** mengubah status tugas lewat API terlebih dahulu, lalu membuka URL `maps_url` yang dikirim server.
+- URL backend sekarang memakai Google Maps Directions dengan koordinat snapshot tujuan dan mode driving.
+- Jika API gagal, browser tidak dialihkan. Bukti foto wajib dan penyelesaian pesanan tetap melalui layar Riwayat setelah kurir kembali ke aplikasi.
+- Verifikasi lint/build source PASS; membuka aplikasi Google Maps pada perangkat fisik belum diuji.
+
+
+## Bukti Foto Pesanan Selesai — 3 Desember 2026
+
+- Halaman `src/apps/driver/pages/riwayat/Riwayat.jsx` mewajibkan kurir memilih foto bukti sebelum pesanan dapat diselesaikan.
+- Foto dikirim sebagai multipart ke `POST /api/v1/courier/tasks/{id}/proof`, lalu status COD dikonfirmasi bila diperlukan, kemudian `POST /api/v1/courier/tasks/{id}/complete`.
+- Validasi frontend menerima JPG/PNG/WEBP maksimal 5 MB; backend tetap menjadi validasi akhir.
+- Bukti disimpan privat oleh backend. Customer tidak menerima URL bukti; URL signed hanya diberikan untuk admin.
+- Verifikasi source dan build: frontend driver lint/build/git diff --check PASS. Browser E2E upload memakai akun kurir belum dilakukan.
+
+
 ## Perbaikan Login Kurir & Dispatch Admin — 2 Desember 2026
 
 - `src/shared/pages/auth/Login.jsx`: login menghormati parameter `redirect` setelah autentikasi, menolak redirect ke origin lain, dan menampilkan konteks login kurir saat tujuan berada di `/driver/...`.
