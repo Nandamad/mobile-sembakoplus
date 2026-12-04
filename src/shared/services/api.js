@@ -12,9 +12,17 @@ if (typeof localStorage !== "undefined") {
   localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
 }
 
+function resolveApiBaseUrl() {
+  const configured = import.meta.env.VITE_API_BASE_URL;
+  if (configured) return configured;
+
+  const host = typeof window !== "undefined" ? window.location.hostname : "127.0.0.1";
+  return `http://${host}:8000/api/v1`;
+}
+
 function createApiClient(tokenKey) {
   const client = axios.create({
-    baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1",
+    baseURL: resolveApiBaseUrl(),
     headers: { Accept: "application/json" },
   });
 

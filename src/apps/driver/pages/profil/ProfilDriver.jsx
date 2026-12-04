@@ -15,6 +15,7 @@ import {
   hasDriverAuthToken,
   saveDriverAuthToken,
 } from "../../../../shared/services/api";
+import { isCourierAccount } from "../../../../shared/services/authRoles";
 
 const rupiah = (amount) => `Rp ${Number(amount || 0).toLocaleString("id-ID")}`;
 const terminalStatuses = ["completed", "failed", "rejected", "cancelled"];
@@ -69,13 +70,23 @@ export default function ProfilDriver() {
   const [supportContact, setSupportContact] = useState(null);
   const [settingsLoading, setSettingsLoading] = useState(hasStoredToken);
   const [settingsError, setSettingsError] = useState("");
-  const isCourier = user?.roles?.includes("courier");
+  const isCourier = isCourierAccount(user);
 
   useEffect(() => {
     if (!hasStoredToken) return undefined;
     let active = true;
     driverApi.get("/profile")
-      .then(({ data }) => active && setUser(data?.data ?? null))
+      .then(({ data }) => {
+        if (!active) return;
+        const account = data?.data ?? null;
+        if (!isCourierAccount(account)) {
+          clearDriverAuthToken();
+          setUser(null);
+          setError("Sesi ini bukan akun kurir. Silakan masuk dengan akun kurir.");
+          return;
+        }
+        setUser(account);
+      })
       .catch((err) => {
         if (active) {
           setUser(null);
@@ -139,7 +150,7 @@ export default function ProfilDriver() {
       setSettingsError("");
       const { data } = await driverApi.post("/auth/login", { identifier, password });
       const nextUser = data?.data?.user ?? null;
-      if (!nextUser?.roles?.includes("courier")) {
+      if (!isCourierAccount(nextUser)) {
         setError("Akun ini tidak memiliki akses kurir. Masuk dengan akun kurir terdaftar.");
         setSettingsLoading(false);
         return;

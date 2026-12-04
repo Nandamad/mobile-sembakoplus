@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import api, { driverApi, saveAuthToken, saveDriverAuthToken } from "../../services/api";
+import { isCourierAccount, isCustomerAccount } from "../../services/authRoles";
 import GoogleSignInButton from "../../components/GoogleSignInButton";
 import { User, Lock, Eye, EyeOff } from "lucide-react";
 import "./Login.css";
@@ -25,6 +26,7 @@ export default function Login() {
   const redirectTarget = getRedirectTarget(requestedRedirect);
   const redirectPath = new URL(redirectTarget, window.location.origin).pathname;
   const isCourierLogin = redirectPath === "/driver" || redirectPath.startsWith("/driver/");
+  const hasRequestedRedirect = Boolean(requestedRedirect);
   const [login, setLogin] = useState(""); // No. HP atau email
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -42,16 +44,23 @@ export default function Login() {
         password,
       });
       const user = response.data?.data?.user;
-      if (isCourierLogin && !user?.roles?.includes("courier")) {
+      const isCourier = isCourierAccount(user);
+      if (isCourierLogin && !isCourier) {
         setError("Akun ini tidak memiliki akses kurir. Masuk dengan email atau No. HP akun kurir.");
         return;
       }
-      if (isCourierLogin) {
+      if (isCourier && !hasRequestedRedirect) {
         saveDriverAuthToken(response.data?.data?.token);
+        window.location.href = "/driver";
+      } else if (isCourierLogin) {
+        saveDriverAuthToken(response.data?.data?.token);
+        window.location.href = redirectTarget;
+      } else if (!isCustomerAccount(user)) {
+        setError("Akun ini tidak memiliki akses pelanggan. Gunakan akun pelanggan untuk masuk.");
       } else {
         saveAuthToken(response.data?.data?.token);
+        window.location.href = redirectTarget;
       }
-      window.location.href = redirectTarget;
     } catch (err) {
       setError(
         err.response?.data?.error?.message || err.response?.data?.message || "No. HP/email atau password salah."

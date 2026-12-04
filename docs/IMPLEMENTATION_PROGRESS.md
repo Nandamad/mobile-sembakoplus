@@ -1,5 +1,14 @@
 # IMPLEMENTATION PROGRESS — SEMBAKOPLUS CUSTOMER FRONTEND & DRIVER PWA
 
+## Login Berdasarkan Role & Status PWA Terpisah — 4 Desember 2026
+
+- Sebelumnya, login langsung dari `/masuk` selalu memakai tujuan `/beranda`; role kurir baru dikenali saat URL login membawa redirect ke `/driver`.
+- `src/shared/services/authRoles.js` menetapkan akun pelanggan dan kurir secara eksklusif. `Login.jsx` mengarahkan login langsung kurir ke `/driver`, menolak kurir pada tujuan pelanggan, serta menolak pelanggan pada tujuan driver. `ProfilDriver.jsx` dan `Profil.jsx` juga memvalidasi sesi yang sudah tersimpan agar token lintas-role lama dibersihkan.
+- Backend `routes/api.php` kini membatasi endpoint khusus pelanggan (profil/perubahan akun, alamat, keranjang, checkout, pesanan, pembayaran, wallet, koin, voucher, dan reward) dengan role `customer`; endpoint kurir tetap dibatasi `role:courier`.
+- PWA kini memiliki manifest terpisah: `public/manifest.webmanifest` untuk pelanggan (`id/start_url/scope: /`) dan `public/driver/manifest.webmanifest` untuk kurir (`id/start_url/scope: /driver/`). `index.html` memilih manifest sesuai path sebelum aplikasi dimuat.
+- Kedua instalasi masih berbagi satu service worker karena menggunakan bundle dan origin yang sama. Ikon pelanggan/kurir saat ini memakai aset brand yang sama; ikon maskable belum disediakan.
+- Verifikasi: `npm run lint` dan `npm run build` **PASS**; build menghasilkan kedua manifest dan satu service worker. Request HTTP ke kedua manifest dan kedua ikon **200**. Tes `AuthTest` + `CourierDeliveryTest` **PASS** (24 tes, 123 assertion); `AddressTest` + `CheckoutTest` + `AccountLifecycleTest` **PASS** (28 tes, 165 assertion). Total 52 tes, 288 assertion; PHP lint dan `git diff --check` **PASS**. Uji instalasi PWA di perangkat dan login browser live belum dilakukan.
+
 ## Perbaikan Login Kurir & Dispatch Admin — 2 Desember 2026
 
 - `src/shared/pages/auth/Login.jsx`: login menghormati parameter `redirect` setelah autentikasi, menolak redirect ke origin lain, dan menampilkan konteks login kurir saat tujuan berada di `/driver/...`.

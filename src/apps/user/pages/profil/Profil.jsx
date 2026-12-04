@@ -12,6 +12,7 @@ import {
   Ticket,
 } from "lucide-react";
 import api, { clearAuthToken } from "../../../../shared/services/api";
+import { isCustomerAccount } from "../../../../shared/services/authRoles";
 import BottomNav from "../../components/BottomNav";
 import "./Profil.css";
 
@@ -29,25 +30,39 @@ export default function Profil() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.get("/profile"),
-      api.get("/wallet").catch(() => ({ data: { data: null } })),
-      api.get("/vouchers").catch(() => ({ data: { data: { my_vouchers: [] } } })),
-      api.get("/profile/addresses").catch(() => ({ data: { data: [] } })),
-    ])
-      .then(([profileRes, walletRes, voucherRes, addressRes]) => {
+    async function loadProfile() {
+      try {
+        const profileRes = await api.get("/profile");
         if (!active) return;
-        setUser(profileRes.data?.data ?? null);
+
+        const account = profileRes.data?.data ?? null;
+        if (!isCustomerAccount(account)) {
+          clearAuthToken();
+          setError("Sesi ini bukan akun pelanggan. Silakan masuk dengan akun pelanggan.");
+          return;
+        }
+
+        const [walletRes, voucherRes, addressRes] = await Promise.all([
+          api.get("/wallet").catch(() => ({ data: { data: null } })),
+          api.get("/vouchers").catch(() => ({ data: { data: { my_vouchers: [] } } })),
+          api.get("/profile/addresses").catch(() => ({ data: { data: [] } })),
+        ]);
+        if (!active) return;
+
+        setUser(account);
         setWallet(walletRes.data?.data ?? null);
         const availableVouchers = (voucherRes.data?.data?.my_vouchers ?? []).filter((v) => v.status === "available");
         setVoucherCount(availableVouchers.length);
         setAddressCount((addressRes.data?.data ?? []).length);
         setError("");
-      })
-      .catch((err) => {
+      } catch (err) {
         if (active) setError(err.response?.data?.error?.message || "Profil gagal dimuat. Silakan masuk kembali.");
-      })
-      .finally(() => active && setLoading(false));
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadProfile();
     return () => { active = false; };
   }, []);
 
